@@ -115,7 +115,8 @@ triggers:
   - trigger: state
     id: in_bed
     entity_id: !input in_bed_sensor
-    from: "off"
+    # No `from:` — event-driven sensors (e.g. Withings) sit at unknown or
+    # unavailable after a restart, and unknown -> on must still count.
     to: "on"
   - trigger: state
     id: out_of_bed
