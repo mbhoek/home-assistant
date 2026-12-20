@@ -3,6 +3,7 @@
 Stuff for my Home Assistant.
 
 - [Blueprints](blueprints/README.md): reusable automations, such as layered room lighting with buttons and motion.
+- [Dashboard cards](cards/README.md): custom cards, such as the room lighting card.
 - [House modes](blueprints/README.md#house-modes): helper-driven home states, starting with Night Mode.
 
 ## Home Assistant MCP
