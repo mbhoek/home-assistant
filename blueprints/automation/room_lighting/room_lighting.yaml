@@ -14,6 +14,10 @@ blueprint:
     - Long press: room off.
 
 
+    **Dashboard buttons** (optional input_button helpers) do the same as a short
+    press. To switch the room off from a dashboard, just turn its lights off.
+
+
     **Motion** turns on the first light mode (Indirect) when it is dark enough,
     and switches the room off after a period without motion. Using a button
     sets the manual override helper, which stops motion from switching the room
@@ -70,6 +74,17 @@ blueprint:
             entity:
               filter:
                 - domain: event
+              multiple: true
+        dashboard_buttons:
+          name: Dashboard buttons (optional)
+          description: >
+            Button helpers (input_button) to press from a dashboard or the app.
+            Each press does the same as a short press on a main button.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: input_button
               multiple: true
         short_press_types:
           name: Short press event types
@@ -208,6 +223,11 @@ trigger:
     not_from: [unavailable]
     not_to: [unavailable, unknown]
   - platform: state
+    id: dashboard_button
+    entity_id: !input dashboard_buttons
+    not_from: [unavailable]
+    not_to: [unavailable, unknown]
+  - platform: state
     id: motion_on
     entity_id: !input motion_sensor
     from: "off"
@@ -285,7 +305,9 @@ variables:
   event_type: >
     {{ (trigger.to_state.attributes.event_type | default(''))
        if trigger.to_state is defined and trigger.to_state else '' }}
-  is_short: "{{ event_type in short_types }}"
+  is_short: >
+    {{ trigger.id == 'dashboard_button'
+       or (trigger.id == 'button' and event_type in short_types) }}
   is_long: "{{ event_type in long_types }}"
 
 action:
@@ -329,7 +351,7 @@ action:
         {% endfor %}
         {{ ns.l | unique | list }}
       lights_to_switch_on: "{{ next_lights | reject('is_state', 'on') | list }}"
-      # A short press that turns an entirely off room on (used for Night Mode wake detection).
+      # A main-button short press that turns an entirely off room on (used for Night Mode wake detection).
       manual_light_on: >
         {{ not room_on and next_lights | count > 0
            and trigger.id == 'button' and is_short
@@ -347,7 +369,7 @@ action:
       # ---------------- Main buttons ----------------
       - alias: Short press - next light mode (or off after the last)
         conditions:
-          - "{{ trigger.id == 'button' and is_short }}"
+          - "{{ is_short }}"
         sequence:
           - choose:
               - conditions: "{{ next_lights | count > 0 }}"

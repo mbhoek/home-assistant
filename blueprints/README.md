@@ -17,7 +17,8 @@ When a layer has several bulbs, select the room/category **Light Group** helper 
 | Input | Action |
 |---|---|
 | Main button, short press | Steps to the next **light mode**: **1 Indirect → 2 Indirect + Direct → 3 Indirect + Direct + Task → Off**, then back to 1. Layers the room doesn't have are skipped, and repeated modes are merged. If the room is on in a combination that is not one of the modes (for example only Direct, switched on from the dashboard), the next press switches it off. |
-| Main button, long press | Room off. |
+| Dashboard button (optional `input_button` helper) | Same as a main-button short press, but does not count towards Night Mode wake detection. |
+| Main button, long press | Room off. To do this from a dashboard, turn the room's lights off. |
 | Motion | If the room is off, no manual override is active and it is darker than the lux threshold: **mode 1** (Indirect) on. |
 | No motion for *N* minutes (default 5) | Room off, unless the manual override is on. |
 | Room switched off (any source, including the dashboard) | Clears the manual override and resets Adaptive Lighting's manual-control flags. |
@@ -42,6 +43,7 @@ When a layer has several bulbs, select the room/category **Light Group** helper 
 | Direct lights | Select the room's direct-light entities |
 | Indirect lights | Select the room's indirect-light entities |
 | Main buttons | Select the room's `event.*` button entities |
+| Dashboard buttons | Create a room-specific `input_button` helper (optional) |
 | Motion sensor | Select the room's motion sensor (optional) |
 | Lux sensor | Select the room's illuminance sensor (optional) |
 | Manual override helper | Create a room-specific `input_boolean` helper |
