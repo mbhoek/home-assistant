@@ -1,7 +1,8 @@
 /*
  * Room lighting card: companion to the room_lighting blueprint.
- * Shows which light layers are on. Tap the card for the next light mode, or
- * the power button to switch the room off. See cards/README.md.
+ * Shows which light layers are on, coloured like the lights. Tap the card for
+ * the next light mode, or the power button to switch the room off. See
+ * cards/README.md.
  */
 const LAYERS = [
   ["indirect", "Indirect"],
@@ -18,7 +19,7 @@ const STYLE = `
     box-sizing: border-box; overflow: hidden;
     --room-color: var(--state-inactive-color, #9e9e9e);
   }
-  ha-card.on { --room-color: var(--state-light-active-color, #ffc107); }
+  ha-card.on { --room-color: var(--light-color, var(--state-light-active-color, #ffc107)); }
   button {
     font: inherit; color: inherit; background: none; border: 0; margin: 0;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -35,6 +36,7 @@ const STYLE = `
     border-radius: 50%; color: var(--room-color);
   }
   .icon { width: 36px; height: 36px; }
+  ha-card.on .icon, ha-card.on .off:not(:disabled) { filter: var(--light-brightness, none); }
   .off { width: 44px; height: 44px; margin-inline-end: 8px; }
   .icon::before, .off::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
@@ -107,6 +109,26 @@ class RoomLightingCard extends HTMLElement {
     this._hass.callService(domain, service, {}, { entity_id: entityId });
   }
 
+  // Colour and brightness of the lights that are on: from Adaptive Lighting,
+  // unless a light is under manual control or no switch is set, then from the
+  // lights themselves.
+  _lightLook(onLights) {
+    const al = this._config.adaptive_lighting && this._hass.states[this._config.adaptive_lighting];
+    const manual = toList(al?.attributes.manual_control);
+    if (al?.state === "on" && al.attributes.rgb_color
+        && !onLights.some((id) => manual.includes(id))) {
+      return { rgb: al.attributes.rgb_color, brightness: (al.attributes.brightness_pct ?? 100) * 2.55 };
+    }
+    const attrs = onLights.map((id) => this._hass.states[id].attributes);
+    const rgbs = attrs.map((a) => a.rgb_color).filter(Boolean);
+    const levels = attrs.map((a) => a.brightness).filter((b) => b != null);
+    const avg = (values) => values.reduce((sum, v) => sum + v, 0) / values.length;
+    return {
+      rgb: rgbs.length ? [0, 1, 2].map((i) => Math.round(avg(rgbs.map((c) => c[i])))) : null,
+      brightness: levels.length ? avg(levels) : null,
+    };
+  }
+
   _update() {
     const available = (id) => {
       const state = this._hass.states[id]?.state;
@@ -122,6 +144,11 @@ class RoomLightingCard extends HTMLElement {
     else if (on) text = layersOn.map((layer) => layer.label).join(" + ");
 
     this._card.classList.toggle("on", on);
+    const look = on ? this._lightLook(this._lightsOn()) : {};
+    this._card.style.setProperty("--light-color", look.rgb ? `rgb(${look.rgb.join(",")})` : "");
+    // Same mapping as Home Assistant's own light tiles.
+    this._card.style.setProperty("--light-brightness",
+      look.brightness != null ? `brightness(${(look.brightness + 245) / 5}%)` : "");
     this._state.textContent = text;
     this._next.disabled = !available(this._config.button);
     this._off.disabled = !on;

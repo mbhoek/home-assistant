@@ -2,7 +2,7 @@
 
 ## Room lighting card (`room-lighting-card.js`)
 
-Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on (for example *Indirect + Direct*).
+Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on (for example *Indirect + Direct*). While the room is on, its icon and power button take the colour and brightness of the lights.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the power button:** room off.
@@ -21,11 +21,13 @@ button: input_button.office_lights
 indirect: light.office_indirect_lights
 direct: light.office_direct_lights
 task: light.office_desk_lamp
+adaptive_lighting: switch.adaptive_lighting_office
 ```
 
 | Option | Value |
 |---|---|
 | `button` | The `input_button` helper set as **Dashboard buttons** in the room's automation (required) |
 | `indirect`, `direct`, `task` | The same lights as in the automation: one entity or a list. At least one layer is required |
+| `adaptive_lighting` | The room's main Adaptive Lighting switch (optional). The card then shows the colour and brightness Adaptive Lighting sets, unless a light is under manual control. Without it, the card uses the lights' own colour and brightness |
 | `name` | Defaults to *Lights* |
 | `icon` | Defaults to `mdi:lightbulb-group` |
