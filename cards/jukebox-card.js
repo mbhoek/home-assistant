@@ -1,6 +1,6 @@
 /*
- * Now playing card: cover, title, artist, player name, volume, play/pause, next
- * and a panel to choose music from: the Frisky streams and the player's own
+ * Jukebox, the now playing card: cover, title, artist, player name, time left,
+ * volume, play/pause, next and a panel to choose music from: the Frisky streams and the player's own
  * sources.
  * A player that is idle for a minute becomes one low row, as tall as a tile:
  * name, play and the panel.
@@ -9,10 +9,19 @@
  * With a video player, such as Plex on the TV, the card shows what that plays
  * unless the speaker has music. The volume stays the speaker's.
  *
- * type: custom:now-playing-card
+ * type: custom:jukebox-card
  * entity: media_player.living_room
  * name: Living room                 (optional)
  * video: media_player.living_room_plex   (optional)
+ *
+ * Party Mode, a low row that plays one choice from the same panel on all speakers:
+ *
+ * type: custom:jukebox-party-card
+ * entities:                         (the first one that is available leads)
+ *   - media_player.office
+ *   - media_player.living_room
+ * name: Party Mode                  (optional)
+ * volume: 50                        (optional)
  */
 
 const PLAYING = ["playing", "buffering"];
@@ -46,7 +55,7 @@ const STYLE = `
   .title, .artist, .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: 16px; font-weight: 500; line-height: 22px; color: var(--primary-text-color); }
   .artist { font-size: 12px; line-height: 19px; color: var(--primary-text-color); }
-  .name { font-size: 12px; line-height: 19px; color: var(--secondary-text-color); }
+  .name { font-size: 12px; line-height: 19px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .artist:not(:empty) + .name::before { content: " · "; white-space: pre; }
   .artist:empty, .idle .artist { display: none; }
   .controls { display: flex; align-items: center; }
@@ -124,7 +133,7 @@ const STYLE = `
   .inputs .active { background: var(--primary-color); color: var(--text-primary-color, #fff); }
 `;
 
-class NowPlayingCard extends HTMLElement {
+class JukeboxCard extends HTMLElement {
   setConfig(config) {
     if (!config.entity?.startsWith("media_player.")) {
       throw new Error("Choose a media player as entity");
@@ -198,10 +207,7 @@ class NowPlayingCard extends HTMLElement {
     });
     img.addEventListener("error", () => (img.hidden = true));
     for (const el of [$(".cover"), $(".info")]) el.addEventListener("click", () => this._moreInfo());
-    play.addEventListener("click", () => {
-      this._waiting = undefined;
-      this._call("media_play_pause", {}, this._shown);
-    });
+    play.addEventListener("click", () => this._press());
     next.addEventListener("click", () => this._call("media_next_track"));
     const { start, dialog } = this._els;
     start.addEventListener("click", () => this._choose());
@@ -211,8 +217,7 @@ class NowPlayingCard extends HTMLElement {
       if (!item && event.target !== dialog) return;
       dialog.close();
       const { channel, source } = item?.dataset ?? {};
-      if (channel) this._switch(channel);
-      else if (source) this._wait(source, () => this._call("select_source", { source }));
+      if (channel || source) this._pick(channel, source);
     });
     const adjusting = (on) => {
       this._dragging = on;
@@ -228,6 +233,24 @@ class NowPlayingCard extends HTMLElement {
     });
     // There is no change event when the slider ends where it started
     for (const type of ["pointerup", "pointercancel", "blur"]) volume.addEventListener(type, () => adjusting(false));
+  }
+
+  _press() {
+    this._waiting = undefined;
+    this._call("media_play_pause", {}, this._shown);
+  }
+
+  _pick(channel, source) {
+    if (channel) this._switch(channel);
+    else this._wait(source, () => this._start(channel, source));
+  }
+
+  _start(channel, source) {
+    if (!channel) return this._call("select_source", { source });
+    return this._call("play_media", {
+      media_content_id: `media-source://frisky/${channel}`,
+      media_content_type: "music",
+    });
   }
 
   _render() {
@@ -287,8 +310,29 @@ class NowPlayingCard extends HTMLElement {
     this._els.next.disabled = off || !!video || !(attributes.supported_features & NEXT_TRACK) || !id || ENDLESS.test(id);
     const starting = this._waiting && (FRISKY_CHANNELS[this._waiting] ?? this._waiting);
     name.textContent = starting ? (idle && input ? `${starting}…` : `Starting ${starting}…`)
-      : idle ? status : track.connecting ? player : `${player} · ${say(shown)}`;
+      : idle ? status : track.connecting ? player : `${player} · ${this._left(shown) ?? say(shown)}`;
+    this._tick(!starting && !idle && !track.connecting && this._left(shown) !== undefined);
     if (before) this._morph(before);
+  }
+
+  /** "3:12 left" while something with an end plays: the pause button already says that it plays. */
+  _left({ state, attributes }) {
+    const { media_duration: duration, media_position: position, media_position_updated_at: updated, media_content_id: id } = attributes;
+    if (state !== "playing" || !(duration > 0) || position == null || !updated || ENDLESS.test(id)) return undefined;
+    // Players report their position now and then, not every second
+    const now = position + Math.max(0, Date.now() - Date.parse(updated)) / 1000;
+    const left = Math.round(Math.max(0, duration - now));
+    if (Number.isNaN(left)) return undefined;
+    const two = (number) => String(number).padStart(2, "0");
+    const hours = Math.floor(left / 3600);
+    const minutes = Math.floor(left / 60) % 60;
+    return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(left % 60)} left`;
+  }
+
+  /** Counts down between the updates of the player. */
+  _tick(on) {
+    clearTimeout(this._ticker);
+    if (on && this.isConnected) this._ticker = setTimeout(() => this._render(), 1000);
   }
 
   /** Whether the player became idle less than a minute ago, with music to show for it. */
@@ -429,7 +473,7 @@ class NowPlayingCard extends HTMLElement {
     const channel = playing && FRISKY.exec(id)?.[1];
     const frisky = this._hasFrisky ? Object.entries(FRISKY_CHANNELS).map(([key, name]) => item(name, { channel: key }, key === channel)) : [];
     const favorites = list.filter((name) => !INPUTS[name]).map((name) => item(name, { source: name }, playing && !channel && name === station));
-    const inputs = list.filter((name) => INPUTS[name]).map((name) => {
+    const inputs = list.filter((name) => INPUTS[name] && !this._party).map((name) => {
       const node = el("button", playing && name === source ? "active" : "");
       node.append(icon(INPUTS[name]), name);
       node.dataset.source = name;
@@ -471,7 +515,13 @@ class NowPlayingCard extends HTMLElement {
     document.documentElement.style.overflow = lock ? "hidden" : "";
   }
 
+  connectedCallback() {
+    // The countdown stops while the card is not on the page
+    if (this._els) this._render();
+  }
+
   disconnectedCallback() {
+    this._tick(false);
     // A panel that disappears with its card does not report that it closes
     this._els?.dialog.close();
     this._lockPage(false);
@@ -496,10 +546,7 @@ class NowPlayingCard extends HTMLElement {
   _switch(channel) {
     const now = ACTIVE.includes(this._state?.state) && FRISKY.exec(this._state.attributes.media_content_id)?.[1];
     if (channel === (this._waiting ?? now)) return;
-    this._wait(channel, () => this._call("play_media", {
-      media_content_id: `media-source://frisky/${channel}`,
-      media_content_type: "music",
-    }));
+    this._wait(channel, () => this._start(channel));
   }
 
   /** Starting takes a few seconds, so show the choice right away. */
@@ -598,7 +645,7 @@ class NowPlayingCard extends HTMLElement {
   }
 
   _call(service, data = {}, entity = this._config.entity) {
-    this._hass.callService("media_player", service, { entity_id: entity, ...data });
+    return this._hass.callService("media_player", service, { entity_id: entity, ...data });
   }
 
   _moreInfo() {
@@ -608,12 +655,127 @@ class NowPlayingCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("now-playing-card")) {
-  customElements.define("now-playing-card", NowPlayingCard);
+/** One row that plays the same music on all speakers. */
+class JukeboxPartyCard extends JukeboxCard {
+  _party = true;
+
+  setConfig(config) {
+    if (!Array.isArray(config.entities) || !config.entities.length || !config.entities.every((id) => String(id).startsWith("media_player."))) {
+      throw new Error("Choose the media players as entities");
+    }
+    const volume = config.volume ?? 50;
+    if (!(volume >= 0 && volume <= 100)) throw new Error("Choose a volume from 0 to 100");
+    this._config = { ...config, volume, name: config.name || "Party Mode" };
+    this._states = undefined;
+    if (this._hass) this.hass = this._hass;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._config) return;
+    const states = this._config.entities.map((id) => hass.states[id]);
+    if (this._els && this._states?.every((state, i) => state === states[i])) return;
+    this._states = states;
+    this._speakers = states.filter((state) => state && state.state !== "unavailable");
+    // A speaker that follows another one cannot lead the others
+    const leads = ({ entity_id: id, attributes: { group_members: group } }) => !group?.length || group[0] === id;
+    this._state = this._speakers.find(leads) ?? this._speakers[0];
+    this._config.entity = this._state?.entity_id;
+    if (!this._els) this._build();
+    this._render();
+  }
+
+  getCardSize() {
+    return 1;
+  }
+
+  static getStubConfig(hass) {
+    return { entities: Object.keys(hass.states).filter((id) => id.startsWith("media_player.")).slice(0, 2) };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "entities", required: true, selector: { entity: { domain: "media_player", multiple: true } } },
+        { name: "name", selector: { text: {} } },
+        { name: "volume", selector: { number: { min: 0, max: 100, step: 5, unit_of_measurement: "%" } } },
+      ],
+    };
+  }
+
+  /** The speakers that play along now. */
+  get _guests() {
+    const group = this._state?.attributes.group_members ?? [];
+    return this._speakers.filter((state) => group.includes(state.entity_id));
+  }
+
+  _render() {
+    const { card, coverIcon, title, name, play, playIcon, next, start, dialog } = this._els;
+    if (!this._state || this._started(this._state)) this._waiting = undefined;
+    const guests = this._guests;
+    card.classList.add("idle");
+    coverIcon.setAttribute("icon", "mdi:party-popper");
+    title.textContent = this._config.name;
+    name.textContent = this._waiting ? `Starting ${FRISKY_CHANNELS[this._waiting] ?? this._waiting}…`
+      : guests.length > 1 ? guests.map((state) => this._room(state)).join(" + ") : "";
+    next.hidden = true;
+    play.hidden = guests.length < 2;
+    playIcon.setAttribute("icon", "mdi:close");
+    play.setAttribute("aria-label", "End the party");
+    start.hidden = !this._state;
+    if (!this._state) dialog.close();
+  }
+
+  _room({ entity_id: id, attributes }) {
+    const { entities, devices, areas } = this._hass;
+    const entity = entities?.[id];
+    return areas?.[entity?.area_id ?? devices?.[entity?.device_id]?.area_id]?.name ?? attributes.friendly_name ?? id;
+  }
+
+  /** The row has no player of its own to show the details of. */
+  _moreInfo() {
+    if (this._state) this._choose();
+  }
+
+  /** Ends the party: the music goes on where it started, the other speakers stop. */
+  _press() {
+    this._waiting = undefined;
+    const lead = this._state.entity_id;
+    this._call("unjoin", {}, this._guests.map((state) => state.entity_id).filter((id) => id !== lead));
+  }
+
+  _pick(channel, source) {
+    const lead = this._state;
+    const ids = this._speakers.map((state) => state.entity_id);
+    const others = ids.filter((id) => id !== lead.entity_id);
+    const plays = channel && PLAYING.includes(lead.state) && FRISKY.exec(lead.attributes.media_content_id)?.[1] === channel;
+    this._wait(channel || source, async () => {
+      try {
+        // Music first, so the others never join the sound of the TV
+        if (!plays) await this._start(channel, source);
+        await this._call("volume_set", { volume_level: this._config.volume / 100 }, ids);
+        if (others.length) await this._call("join", { group_members: others }, lead.entity_id);
+      } catch {
+        // Home Assistant shows what went wrong
+        this._waiting = undefined;
+        this._render();
+      }
+    });
+  }
+}
+
+if (!customElements.get("jukebox-card")) {
+  customElements.define("jukebox-card", JukeboxCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "now-playing-card",
-    name: "Now playing",
-    description: "Cover, title, artist, volume, play/pause, next and a panel to choose music.",
+    type: "jukebox-card",
+    name: "Jukebox",
+    description: "Now playing: cover, title, artist, time left, volume, play/pause, next and a panel to choose music.",
+  });
+  customElements.define("jukebox-party-card", JukeboxPartyCard);
+  window.customCards.push({
+    type: "jukebox-party-card",
+    name: "Jukebox Party Mode",
+    description: "Plays one choice on all speakers at the same volume.",
   });
 }

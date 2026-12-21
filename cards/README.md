@@ -52,11 +52,11 @@ override: input_boolean.office_override
 | `icon` | Defaults to `mdi:lightbulb-group`, and `mdi:lightbulb-group-off` while the room is off |
 | `icon_off` | Icon while the room is off, for a custom `icon` (optional). Without it, a custom icon stays the same |
 
-## Now playing card (`now-playing-card.js`)
+## Jukebox (`jukebox-card.js`)
 
-One full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
+The now playing card: one full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
 
-- **Playing or paused:** the full card. Next is greyed out for radio, which has no next track.
+- **Playing or paused:** the full card. While something with an end plays, the time left counts down in place of the word "Playing", such as "Living room · 3:12 left". Radio has no end, so it keeps the word. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
 
@@ -75,12 +75,12 @@ With a `video` player, such as Plex on a TV that plays through the speaker, the 
 
 ### Install
 
-The same as the room lighting card, with `now-playing-card.js` as the file name.
+The same as the room lighting card, with `jukebox-card.js` as the file name.
 
 ### Configuration
 
 ```yaml
-type: custom:now-playing-card
+type: custom:jukebox-card
 entity: media_player.living_room
 name: Living room
 ```
@@ -90,3 +90,23 @@ name: Living room
 | `entity` | The media player (required) |
 | `name` | Defaults to the player's own name |
 | `video` | A media player whose picture and title to show, such as Plex on the TV (optional) |
+
+### Party Mode
+
+A low row, in the same file, that plays one choice on all speakers at the same volume. Its panel has the Frisky streams and the favorites, without TV and line-in.
+
+```yaml
+type: custom:jukebox-party-card
+entities:
+  - media_player.office
+  - media_player.living_room
+volume: 50
+```
+
+| Option | Value |
+|---|---|
+| `entities` | The speakers (required). The first one that is available leads and the others join it, so put a speaker without a TV first: a TV that goes on can take over its speaker, and with it the group |
+| `volume` | The volume for every speaker, in percent. Defaults to 50 |
+| `name` | Defaults to *Party Mode* |
+
+Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are.
