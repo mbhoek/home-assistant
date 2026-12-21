@@ -15,7 +15,8 @@ blueprint:
 
 
     **Dashboard buttons** (optional input_button helpers) do the same as a short
-    press. To switch the room off from a dashboard, just turn its lights off.
+    press. **Off buttons** (optional input_button helpers) switch the room off,
+    for example one shared "all lights off" button used by every room.
 
 
     **Motion** turns on the first light mode (Indirect) when it is dark enough,
@@ -80,6 +81,17 @@ blueprint:
           description: >
             Button helpers (input_button) to press from a dashboard or the app.
             Each press does the same as a short press on a main button.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: input_button
+              multiple: true
+        dashboard_off_buttons:
+          name: Off buttons (optional)
+          description: >
+            Button helpers (input_button) that switch the room off. Share one
+            helper between rooms to switch them all off with a single press.
           default: []
           selector:
             entity:
@@ -225,6 +237,11 @@ trigger:
   - platform: state
     id: dashboard_button
     entity_id: !input dashboard_buttons
+    not_from: [unavailable]
+    not_to: [unavailable, unknown]
+  - platform: state
+    id: dashboard_off_button
+    entity_id: !input dashboard_off_buttons
     not_from: [unavailable]
     not_to: [unavailable, unknown]
   - platform: state
@@ -398,9 +415,10 @@ action:
                     timeout: 3
                     continue_on_timeout: true
 
-      - alias: Long press - room off
+      - alias: Long press or off button - room off
         conditions:
-          - "{{ trigger.id == 'button' and is_long and room_on }}"
+          - "{{ (trigger.id == 'button' and is_long) or trigger.id == 'dashboard_off_button' }}"
+          - "{{ room_on }}"
         sequence:
           - action: light.turn_off
             target:
