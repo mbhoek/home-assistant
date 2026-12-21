@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Frisky Radio",
+        "data": {
+          "token": "Stream address or token"
+        },
+        "data_description": {
+          "token": "Paste one of your personal stream addresses from Settings > External Players on frisky.fm. Leave empty for the free streams in lower quality."
+        }
+      },
+      "reconfigure": {
+        "title": "Replace the Frisky token",
+        "data": {
+          "token": "Stream address or token"
+        },
+        "data_description": {
+          "token": "Paste one of your personal stream addresses from Settings > External Players on frisky.fm. Leave empty for the free streams in lower quality."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Frisky does not accept this address or token.",
+      "cannot_connect": "Could not reach Frisky."
+    },
+    "abort": {
+      "reconfigure_successful": "The token has been replaced.",
+      "single_instance_allowed": "Frisky Radio is already set up."
+    }
+  }
+}
