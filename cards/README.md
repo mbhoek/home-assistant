@@ -6,6 +6,7 @@ Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
+- **While a tap is being handled**, a ring turns around the room icon until the lights change.
 - **Long press the card or the room icon:** back to the room's defaults. Lights you changed by hand lose their manual control, so Adaptive Lighting gives the lights that are on its current colour and brightness, and in a room with an `override` helper, motion is in charge again. The room icon pulses to confirm. Needs `adaptive_lighting`.
 
 ### How it works with the blueprint and Adaptive Lighting
