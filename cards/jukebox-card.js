@@ -39,6 +39,9 @@ const SWITCH_MS = 15000;
 // How long the full card stays after the player became idle
 const IDLE_MS = 60000;
 const MORPH_MS = 500;
+// A cover that is there sooner comes from the browser's cache and does not fade in
+const CACHED_MS = 250;
+const COVERS = "jukebox-covers";
 const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const INPUTS = { TV: "mdi:television", "Line-in": "mdi:audio-input-stereo-minijack" };
 
@@ -206,7 +209,7 @@ class JukeboxCard extends HTMLElement {
     };
     const { img, play, volume, next } = this._els;
     img.addEventListener("load", () => {
-      if (img.hidden && !this._still) img.animate({ opacity: [0, 1] }, 250);
+      if (img.hidden && !this._still && performance.now() - this._asked > CACHED_MS) img.animate({ opacity: [0, 1] }, 250);
       img.hidden = false;
     });
     img.addEventListener("error", () => (img.hidden = true));
@@ -268,6 +271,7 @@ class JukeboxCard extends HTMLElement {
     const playing = PLAYING.includes(state?.state);
 
     const input = playing && INPUTS[attributes.source] ? attributes.source : undefined;
+    if (!off && ACTIVE.includes(live.state)) this._afterInput = !!INPUTS[live.attributes.source];
     if (off || INPUTS[live.attributes.source]) this._music = undefined;
     else if (ACTIVE.includes(live.state)) this._music = live.attributes;
     // A player that just became idle keeps the full card for a while, with what it played
@@ -343,7 +347,8 @@ class JukeboxCard extends HTMLElement {
   _justIdle(live) {
     clearTimeout(this._idleTimer);
     const id = live?.attributes.media_content_id;
-    if (live?.state !== "idle" || !(id ? !id.startsWith("x-sonos-htastream:") : this._music)) return false;
+    // After the TV, Sonos reports the music from before it again
+    if (live?.state !== "idle" || this._afterInput || !(id ? !id.startsWith("x-sonos-htastream:") : this._music)) return false;
     let left = Math.min(IDLE_MS, Date.parse(live.last_changed) + IDLE_MS - Date.now());
     // Not while you are moving the slider
     if (this._dragging && this._form === "full") left = Math.max(left, 1000);
@@ -623,15 +628,45 @@ class JukeboxCard extends HTMLElement {
     if (key === this._key) return;
     this._key = key;
     if (grows) img.hidden = true;
+    const show = (cover) => {
+      this._asked = performance.now();
+      img.src = cover;
+    };
     let url = picture && this._hass.hassUrl(picture);
-    if (!url && channel) url = (await this._friskyStreams()).find((child) => child.media_content_id.endsWith(`/${channel}`))?.thumbnail;
-    // Something else may have started in the meantime
-    if (key !== this._key) return;
+    let known;
+    if (!url && channel) {
+      // Looking up the cover takes a moment: start with the one this show had before
+      known = this._covers[channel]?.title === title ? this._covers[channel]?.url : undefined;
+      if (known) show(known);
+      url = (await this._friskyStreams()).find((child) => child.media_content_id.endsWith(`/${channel}`))?.thumbnail;
+      // Something else may have started in the meantime
+      if (key !== this._key) return;
+      if (url) this._keepCover(channel, title, url);
+      else url = known;
+    }
     // The old cover stays until the new one has loaded
-    if (url) img.src = url;
-    else {
+    if (url) {
+      if (url !== known) show(url);
+    } else {
       img.hidden = true;
       img.removeAttribute("src");
+    }
+  }
+
+  /** The last cover of each Frisky stream, kept in the browser. */
+  get _covers() {
+    try {
+      return JSON.parse(localStorage.getItem(COVERS)) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  _keepCover(channel, title, url) {
+    try {
+      localStorage.setItem(COVERS, JSON.stringify({ ...this._covers, [channel]: { title, url } }));
+    } catch {
+      // Without storage, the cover is looked up every time
     }
   }
 
