@@ -40,7 +40,6 @@ const STYLE = `
     position: relative; display: grid; place-items: center; width: 36px; height: 36px;
     border-radius: 50%; color: var(--room-color);
   }
-  ha-card.on .icon { filter: var(--light-brightness, none); }
   .icon::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
     background: currentColor; opacity: 0.2;
@@ -52,7 +51,7 @@ const STYLE = `
   .state { font-size: 12px; line-height: 16px; min-height: 16px; display: flex; gap: 6px; align-items: center; }
   /* Shape = layer, colour = state: light colour when on, faint grey when off. */
   .shape { flex: none; width: 12px; height: 12px; box-sizing: border-box; color: var(--disabled-text-color); opacity: 0.5; }
-  .shape.active { color: var(--room-color); opacity: 1; filter: var(--light-brightness, none); }
+  .shape.active { color: var(--room-color); opacity: 1; }
   .ring { border: 2.5px solid currentColor; border-radius: 50%; }
   .dot { background: currentColor; border-radius: 50%; }
   .square { background: currentColor; border-radius: 3px; width: 11px; height: 11px; }
@@ -64,6 +63,7 @@ const STYLE = `
   }
   .badge ha-icon { --mdc-icon-size: 12px; display: flex; }
   ha-card.motion .badge { display: grid; }
+  .probe { display: none; }
 `;
 
 class RoomLightingCard extends HTMLElement {
@@ -75,6 +75,11 @@ class RoomLightingCard extends HTMLElement {
     this._config = config;
     this._build();
     if (this._hass) this._update();
+  }
+
+  // Colours depend on the theme, which can only be read once the card is shown.
+  connectedCallback() {
+    if (this._config && this._hass) this._update();
   }
 
   set hass(hass) {
@@ -91,12 +96,14 @@ class RoomLightingCard extends HTMLElement {
         <button class="next" type="button">
           <span class="text"><span class="name"></span><span class="state"></span></span>
         </button>
-      </ha-card>`;
+      </ha-card>
+      <span class="probe"></span>`;
     const find = (selector) => this.shadowRoot.querySelector(selector);
     this._card = find("ha-card");
     this._next = find(".next");
     this._toggle = find(".toggle");
     this._state = find(".state");
+    this._probe = find(".probe");
     this._name = this._config.name || "Lights";
     find(".name").textContent = this._name;
     find(".icon > ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
@@ -149,6 +156,50 @@ class RoomLightingCard extends HTMLElement {
     };
   }
 
+  // A CSS colour as [r, g, b, alpha], as the browser resolves it in this card.
+  _resolve(css) {
+    this._probe.style.color = "";
+    this._probe.style.color = css;
+    const parts = getComputedStyle(this._probe).color.match(/[\d.]+/g);
+    return parts && parts.length >= 3 ? [...parts.slice(0, 3).map(Number), parts[3] == null ? 1 : Number(parts[3])] : null;
+  }
+
+  // The colour the card shows for the lights: their colour, dimmed with their
+  // brightness the way Home Assistant's light tiles do (never below about
+  // half). Almost white light has no hue to show, and would turn grey like an
+  // off room, so it gets the theme's light-on colour instead. If that leaves too little contrast with the card background, such
+  // as pale light on a light theme, it moves the colour towards black (light
+  // theme) or white (dark theme) until icons stand out at 3:1.
+  _displayColor(look) {
+    const saturation = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) || 1);
+    const themed = () => this._resolve("var(--state-light-active-color, #ffc107)");
+    const base = look.rgb && saturation(look.rgb) >= 0.2 ? look.rgb : themed();
+    if (!base) return "";
+    const factor = look.brightness != null ? (look.brightness + 245) / 500 : 1;
+    let color = base.slice(0, 3).map((v) => v * factor);
+    let bg = this._resolve("var(--ha-card-background, var(--card-background-color, #fff))");
+    if (bg && bg[3] < 0.5) bg = this._resolve("var(--primary-background-color, #fff)");
+    if (bg) {
+      const lum = (c) => {
+        const [r, g, b] = c.map((v) => {
+          const x = v / 255;
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrast = (a, b) => {
+        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const target = lum(bg) > 0.18 ? 0 : 255;
+      const start = color;
+      for (let t = 0.05; contrast(color, bg) < 3 && t <= 1; t += 0.05) {
+        color = start.map((v) => v + (target - v) * t);
+      }
+    }
+    return `rgb(${color.map(Math.round).join(",")})`;
+  }
+
   _update() {
     const available = (id) => {
       const state = this._hass.states[id]?.state;
@@ -181,10 +232,7 @@ class RoomLightingCard extends HTMLElement {
     this._card.classList.toggle("on", on);
     this._card.classList.toggle("motion", byMotion);
     const look = on ? this._lightLook(this._lightsOn()) : {};
-    this._card.style.setProperty("--light-color", look.rgb ? `rgb(${look.rgb.join(",")})` : "");
-    // Same mapping as Home Assistant's own light tiles.
-    this._card.style.setProperty("--light-brightness",
-      look.brightness != null ? `brightness(${(look.brightness + 245) / 5}%)` : "");
+    this._card.style.setProperty("--light-color", on ? this._displayColor(look) : "");
     this._next.disabled = !available(this._config.button);
     this._toggle.disabled = unavailable;
     this._toggle.setAttribute("aria-label", `${this._name}: ${on ? "off" : "on"}`);
