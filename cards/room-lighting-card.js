@@ -14,7 +14,6 @@ const LAYERS = [
 ];
 const MOTION_ICON = "mdi:motion-sensor";
 const HOLD_MS = 500;
-const BUSY_MS = 8000;
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -74,18 +73,7 @@ const STYLE = `
     30% { transform: scale(1.15); }
     100% { box-shadow: 0 0 0 14px transparent; transform: scale(1); }
   }
-  /* While a tap is being handled: a ring that turns around the room icon. */
-  .icon::after {
-    content: ""; position: absolute; inset: -4px; border-radius: 50%;
-    border: 2px solid transparent; border-top-color: var(--room-color);
-    opacity: 0; transition: opacity 0.2s;
-  }
-  ha-card.busy .icon::after { opacity: 1; animation: spin 0.9s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .icon.pulse { animation: none; }
-    ha-card.busy .icon::after { animation: none; border-color: var(--room-color); opacity: 0.6; }
-  }
+  @media (prefers-reduced-motion: reduce) { .icon.pulse { animation: none; } }
   .probe { display: none; }
 `;
 
@@ -137,15 +125,12 @@ class RoomLightingCard extends HTMLElement {
     // A long press anywhere hands the room back to Adaptive Lighting.
     this._holdToReset(this._next);
     this._holdToReset(this._toggle);
-    this._next.addEventListener("click", () => {
-      this._busy();
-      this._call("input_button", "press", this._config.button);
-    });
+    this._next.addEventListener("click", () =>
+      this._call("input_button", "press", this._config.button));
     // Room on: switch it off. Room off: all layers on, and, like a button press
     // in the blueprint, the override helper on so motion leaves the room alone.
     this._toggle.addEventListener("click", () => {
       const lights = this._lightsOn();
-      this._busy();
       if (lights.length) {
         this._call("light", "turn_off", lights);
         return;
@@ -268,28 +253,7 @@ class RoomLightingCard extends HTMLElement {
     return `rgb(${[f(5), f(3), f(1)].map(Math.round).join(",")})`;
   }
 
-  // Which of the room's lights are on, to notice when a tap has taken effect.
-  _signature() {
-    return this._layers.flatMap((layer) => layer.lights).map((id) => this._hass.states[id]?.state).join();
-  }
-
-  // Shows a spinning ring around the room icon until the lights change, or
-  // for BUSY_MS at most when nothing happens.
-  _busy() {
-    this._busyFrom = this._signature();
-    clearTimeout(this._busyTimer);
-    this._busyTimer = setTimeout(() => this._idle(), BUSY_MS);
-    this._card.classList.add("busy");
-  }
-
-  _idle() {
-    clearTimeout(this._busyTimer);
-    this._busyFrom = null;
-    this._card.classList.remove("busy");
-  }
-
   _update() {
-    if (this._busyFrom != null && this._signature() !== this._busyFrom) this._idle();
     const available = (id) => {
       const state = this._hass.states[id]?.state;
       return state !== undefined && state !== "unavailable";
