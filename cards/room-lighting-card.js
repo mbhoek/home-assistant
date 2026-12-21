@@ -257,13 +257,8 @@ class RoomLightingCard extends HTMLElement {
       }
       return c;
     };
-    // The same colours in light and dark themes: always made to stand out on
-    // white first. Only if that is too dark for the actual card background, as
-    // can happen with a dim night setting on a dark theme, is it lightened.
+    // The same colours in light and dark themes: made to stand out on white.
     color = standOut(color, [255, 255, 255]);
-    let bg = this._resolve("var(--ha-card-background, var(--card-background-color, #fff))");
-    if (bg && bg[3] < 0.5) bg = this._resolve("var(--primary-background-color, #fff)");
-    if (bg) color = standOut(color, bg.slice(0, 3));
     return `rgb(${color.map(Math.round).join(",")})`;
   }
 
