@@ -43,25 +43,6 @@ const atLeastSaturation = (rgb, minimum) => {
   return rgb.map((v) => max - (max - v) * (max - newMin) / (max - min));
 };
 
-const toHsl = (rgb) => {
-  const [r, g, b] = rgb.map((v) => v / 255);
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s, l];
-};
-
-const fromHsl = (h, s, l) => {
-  const a = s * Math.min(l, 1 - l);
-  const f = (n) => {
-    const k = (n + h / 30) % 12;
-    return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
-  };
-  return [f(0), f(8), f(4)];
-};
-
 const toList = (value) => (value == null ? [] : [].concat(value));
 
 const STYLE = `
@@ -246,19 +227,13 @@ class RoomLightingCard extends HTMLElement {
       const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
       return (hi + 0.05) / (lo + 0.05);
     };
-    // Changes only the lightness, keeping hue and (up to a point) saturation,
-    // so pale colours become clear ones and not grey ones.
-    const standOut = (c, bg) => {
-      const [h, sat, light] = toHsl(c);
-      const darker = lum(bg) > 0.18;
-      const keep = Math.min(sat, 0.6);
-      for (let l = light; contrast(c, bg) < 3 && l >= 0 && l <= 1; l += darker ? -0.02 : 0.02) {
-        c = fromHsl(h, keep, l);
-      }
-      return c;
-    };
-    // The same colours in light and dark themes: made to stand out on white.
-    color = standOut(color, [255, 255, 255]);
+    // The same colours in light and dark themes: mixed with black until they
+    // stand out on white.
+    const white = [255, 255, 255];
+    const start = color;
+    for (let t = 0.05; contrast(color, white) < 3 && t <= 1; t += 0.05) {
+      color = start.map((v) => v * (1 - t));
+    }
     return `rgb(${color.map(Math.round).join(",")})`;
   }
 
