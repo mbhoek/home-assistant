@@ -1,0 +1,130 @@
+blueprint:
+  name: Jukebox
+  description: >
+    Companion to the Jukebox card's Party Mode, for Sonos speakers. Puts every
+    speaker back to its old volume when the party ends, also when you end it in
+    the Sonos app. A speaker that comes back during the party, such as a
+    portable one that wakes up, joins it by itself.
+
+
+    The card starts the party and keeps the old volumes in a text helper. That
+    helper is empty when there is no party.
+  domain: automation
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    speakers:
+      name: Speakers
+      description: The same Sonos speakers as in the Party Mode card.
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+              integration: sonos
+          multiple: true
+    memory:
+      name: Volume memory
+      description: >
+        input_text helper with a maximum length of 255, the same one as
+        "memory" in the Party Mode card.
+      selector:
+        entity:
+          filter:
+            - domain: input_text
+          multiple: false
+    volume:
+      name: Party volume
+      description: Volume for a speaker that joins later. Use the same volume as in the card.
+      default: 50
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+
+mode: queued
+max: 10
+
+variables:
+  speakers: !input speakers
+  memory: !input memory
+  volume: !input volume
+
+triggers:
+  - trigger: state
+    id: back
+    entity_id: !input speakers
+    from: unavailable
+  - trigger: state
+    id: group
+    entity_id: !input speakers
+    attribute: group_members
+
+conditions:
+  - "{{ '=' in states(memory) }}"
+
+actions:
+  # Speakers report a new group one after the other
+  - delay: 3
+  - variables:
+      speaker: "{{ trigger.entity_id }}"
+      # Such as "media_player.office=0.3", one per speaker
+      volumes: "{{ states(memory).split() | select('search', '=') | list }}"
+      # The speakers that are in one group now, with the leading speaker first
+      party: >-
+        {% set ns = namespace(group=[]) %}
+        {% for speaker in speakers %}
+          {% set group = (state_attr(speaker, 'group_members') or []) | select('in', speakers) | list %}
+          {% if group | count > ns.group | count %}{% set ns.group = group %}{% endif %}
+        {% endfor %}
+        {{ ns.group if ns.group | count > 1 else [] }}
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: back
+          - "{{ party | count > 0 and speaker not in party and state_attr(speaker, 'volume_level') is not none }}"
+        sequence:
+          - if: "{{ volumes | select('search', '^' ~ speaker ~ '=') | list | count == 0 }}"
+            then:
+              - action: input_text.set_value
+                target:
+                  entity_id: !input memory
+                data:
+                  value: "{{ (volumes + [speaker ~ '=' ~ state_attr(speaker, 'volume_level')]) | join(' ') }}"
+          - action: media_player.volume_set
+            target:
+              entity_id: "{{ speaker }}"
+            data:
+              volume_level: "{{ volume / 100 }}"
+          - action: media_player.join
+            target:
+              entity_id: "{{ party[0] }}"
+            data:
+              group_members:
+                - "{{ speaker }}"
+      - conditions:
+          - condition: trigger
+            id: group
+          # A speaker that drops off the network does not end the party
+          - >-
+            {{ party | count == 0 and volumes | count > 0
+               and trigger.from_state is not none and trigger.from_state.state != 'unavailable'
+               and trigger.to_state is not none and trigger.to_state.state != 'unavailable' }}
+        sequence:
+          - action: input_text.set_value
+            target:
+              entity_id: !input memory
+            data:
+              value: ""
+          - repeat:
+              for_each: "{{ volumes }}"
+              sequence:
+                - if: "{{ has_value(repeat.item.split('=')[0]) }}"
+                  then:
+                    - action: media_player.volume_set
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ repeat.item.split('=')[0] }}"
+                      data:
+                        volume_level: "{{ repeat.item.split('=')[1] }}"

@@ -24,6 +24,7 @@
  * name: Party Mode                  (optional)
  * volume: 50                        (optional)
  * auto_hide: true                   (optional: only show the row during a party)
+ * memory: input_text.party_volumes  (optional: keeps the volumes from before the party)
  */
 
 const PLAYING = ["playing", "buffering"];
@@ -711,6 +712,7 @@ class JukeboxPartyCard extends JukeboxCard {
         { name: "name", selector: { text: {} } },
         { name: "volume", selector: { number: { min: 0, max: 100, step: 5, unit_of_measurement: "%" } } },
         { name: "auto_hide", selector: { boolean: {} } },
+        { name: "memory", selector: { entity: { domain: "input_text" } } },
       ],
     };
   }
@@ -795,6 +797,24 @@ class JukeboxPartyCard extends JukeboxCard {
     this._call("unjoin", {}, this._guests.map((state) => state.entity_id).filter((id) => id !== lead));
   }
 
+  /** Keeps the volumes from before the party in a helper; an automation puts them back. */
+  async _remember() {
+    const { memory } = this._config;
+    if (!memory) return;
+    // Such as "media_player.office=0.3 media_player.living_room=0.25", empty when there is no party
+    const known = (this._hass.states[memory]?.state ?? "").split(" ").filter((part) => part.includes("="));
+    // During a party, only speakers that are new still have their own volume
+    const added = this._speakers
+      .filter(({ entity_id: id, attributes }) => attributes.volume_level !== undefined && !known.some((part) => part.startsWith(`${id}=`)))
+      .map(({ entity_id: id, attributes }) => `${id}=${attributes.volume_level}`);
+    const value = [...known, ...added].join(" ");
+    try {
+      await this._hass.callService("input_text", "set_value", { entity_id: memory, value });
+    } catch {
+      // The party goes on without
+    }
+  }
+
   _pick(channel, source) {
     const lead = this._state;
     const ids = this._speakers.map((state) => state.entity_id);
@@ -805,6 +825,7 @@ class JukeboxPartyCard extends JukeboxCard {
       try {
         // Music first, so the others never join the sound of the TV
         if (!plays) await this._start(channel, source);
+        await this._remember();
         await this._call("volume_set", { volume_level: this._config.volume / 100 }, ids);
         if (others.length) await this._call("join", { group_members: others }, lead.entity_id);
       } catch {

@@ -78,6 +78,19 @@ The inputs **Default layers**, **Brighten / Dim / Off buttons**, **Dim step**, *
 - create a new automation using the "Room lighting" blueprint
 - after creation adjust the "Area" from the main list
 
+## Jukebox (`automation/jukebox/jukebox.yaml`)
+
+Companion to the [Jukebox card's Party Mode](../cards/README.md#party-mode), for Sonos speakers. The card starts the party; this blueprint does what has to work without a dashboard open:
+
+- **Volumes back:** when the party ends, also in the Sonos app, every speaker returns to its volume from before the party after about 3 seconds. A speaker that is unavailable at that moment keeps the party volume.
+- **Late speakers:** a speaker that comes back during the party, such as a portable one that wakes up, gets the party volume and joins by itself. A speaker you take out of the group yourself stays out.
+
+Setup:
+
+1. Create an `input_text` helper with a maximum length of 255. It keeps the old volumes and is empty when there is no party.
+2. Create one automation from the **Jukebox** blueprint, with the same speakers and volume as in the card, and the helper as **Volume memory**.
+3. Set the same helper as `memory` in the Party Mode card.
+
 ## House modes
 
 ### Night Mode (`automation/house_modes/night_mode.yaml`)

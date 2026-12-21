@@ -2,7 +2,7 @@
 
 Stuff for my Home Assistant.
 
-- [Blueprints](blueprints/README.md): reusable automations, such as layered room lighting with buttons and motion.
+- [Blueprints](blueprints/README.md): reusable automations, such as layered room lighting with buttons and motion, and Party Mode for Sonos speakers.
 - [Dashboard cards](cards/README.md): custom cards for room lighting and for what is playing.
 - [Integrations](custom_components/README.md): FRISKY Radio in the media browser.
 - [House modes](blueprints/README.md#house-modes): helper-driven home states, starting with Night Mode.

@@ -110,6 +110,8 @@ volume: 50
 | `name` | Defaults to *Party Mode* |
 | `auto_hide` | `true` shows the row only during a party (optional). Something else then has to open the panel, such as the heading above it |
 
+| `memory` | An `input_text` helper that keeps the volumes from before the party (optional). Needed for the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml), which puts them back when the party ends |
+
 To open the panel from a heading, or any other card with a tap action:
 
 ```yaml
@@ -120,4 +122,4 @@ tap_action:
   jukebox: party
 ```
 
-Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are.
+Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back, or let the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml) do that. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are unless you use that blueprint.
