@@ -93,7 +93,7 @@ name: Living room
 
 ### Party Mode
 
-A low row, in the same file, that plays one choice on all speakers at the same volume. Its panel has the Frisky streams and the favorites, without TV and line-in.
+A low row, in the same file, that plays one choice on all Sonos speakers at the same volume. It makes one Sonos group of them, the same as in the Sonos app, so Sonos keeps them in sync. Its panel has the Frisky streams and the favorites, without TV and line-in.
 
 ```yaml
 type: custom:jukebox-party-card
@@ -105,8 +105,19 @@ volume: 50
 
 | Option | Value |
 |---|---|
-| `entities` | The speakers (required). The first one that is available leads and the others join it, so put a speaker without a TV first: a TV that goes on can take over its speaker, and with it the group |
+| `entities` | The Sonos speakers (required); other players are left out. The first one that is available leads and the others join it, so put a speaker without a TV first: a TV that goes on can take over its speaker, and with it the group |
 | `volume` | The volume for every speaker, in percent. Defaults to 50 |
 | `name` | Defaults to *Party Mode* |
+| `auto_hide` | `true` shows the row only during a party (optional). Something else then has to open the panel, such as the heading above it |
+
+To open the panel from a heading, or any other card with a tap action:
+
+```yaml
+type: heading
+heading: Media
+tap_action:
+  action: fire-dom-event
+  jukebox: party
+```
 
 Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are.

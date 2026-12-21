@@ -14,7 +14,8 @@
  * name: Living room                 (optional)
  * video: media_player.living_room_plex   (optional)
  *
- * Party Mode, a low row that plays one choice from the same panel on all speakers:
+ * Party Mode, a low row that plays one choice from the same panel on all Sonos
+ * speakers, as one Sonos group:
  *
  * type: custom:jukebox-party-card
  * entities:                         (the first one that is available leads)
@@ -22,6 +23,7 @@
  *   - media_player.living_room
  * name: Party Mode                  (optional)
  * volume: 50                        (optional)
+ * auto_hide: true                   (optional: only show the row during a party)
  */
 
 const PLAYING = ["playing", "buffering"];
@@ -41,6 +43,7 @@ const INPUTS = { TV: "mdi:television", "Line-in": "mdi:audio-input-stereo-minija
 
 const STYLE = `
   :host { display: block; position: relative; height: 100%; }
+  :host([hidden]) { display: none; }
   ha-card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
   .main { flex: 1; display: flex; position: relative; min-height: 96px; }
   [hidden] { display: none !important; }
@@ -655,9 +658,17 @@ class JukeboxCard extends HTMLElement {
   }
 }
 
-/** One row that plays the same music on all speakers. */
+const SONOS = (hass, id) => hass.entities?.[id]?.platform === "sonos";
+
+/** One row that plays the same music on all Sonos speakers. Sonos itself groups them and keeps them in sync. */
 class JukeboxPartyCard extends JukeboxCard {
   _party = true;
+  // Home Assistant keeps the hidden row on the page, so it can still open its panel
+  connectedWhileHidden = true;
+  // A heading or button opens the panel with the action fire-dom-event and "jukebox: party"
+  _onAction = (event) => {
+    if (event.detail?.jukebox === "party") this._moreInfo();
+  };
 
   setConfig(config) {
     if (!Array.isArray(config.entities) || !config.entities.length || !config.entities.every((id) => String(id).startsWith("media_player."))) {
@@ -676,7 +687,7 @@ class JukeboxPartyCard extends JukeboxCard {
     const states = this._config.entities.map((id) => hass.states[id]);
     if (this._els && this._states?.every((state, i) => state === states[i])) return;
     this._states = states;
-    this._speakers = states.filter((state) => state && state.state !== "unavailable");
+    this._speakers = states.filter((state) => state && state.state !== "unavailable" && SONOS(hass, state.entity_id));
     // A speaker that follows another one cannot lead the others
     const leads = ({ entity_id: id, attributes: { group_members: group } }) => !group?.length || group[0] === id;
     this._state = this._speakers.find(leads) ?? this._speakers[0];
@@ -690,17 +701,56 @@ class JukeboxPartyCard extends JukeboxCard {
   }
 
   static getStubConfig(hass) {
-    return { entities: Object.keys(hass.states).filter((id) => id.startsWith("media_player.")).slice(0, 2) };
+    return { entities: Object.keys(hass.states).filter((id) => id.startsWith("media_player.") && SONOS(hass, id)) };
   }
 
   static getConfigForm() {
     return {
       schema: [
-        { name: "entities", required: true, selector: { entity: { domain: "media_player", multiple: true } } },
+        { name: "entities", required: true, selector: { entity: { domain: "media_player", integration: "sonos", multiple: true } } },
         { name: "name", selector: { text: {} } },
         { name: "volume", selector: { number: { min: 0, max: 100, step: 5, unit_of_measurement: "%" } } },
+        { name: "auto_hide", selector: { boolean: {} } },
       ],
     };
+  }
+
+  _build() {
+    super._build();
+    this._els.dialog.addEventListener("close", () => {
+      this._open = false;
+      this._render();
+    });
+  }
+
+  connectedCallback() {
+    window.addEventListener("ll-custom", this._onAction);
+    super.connectedCallback();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("ll-custom", this._onAction);
+    super.disconnectedCallback();
+  }
+
+  /** The panel is part of the row, so the row has to be there while the panel is open. */
+  _choose() {
+    if (this._els.dialog.open) return undefined;
+    this._open = true;
+    this._render();
+    return super._choose();
+  }
+
+  /** While you edit the dashboard, the row is always there. */
+  set preview(preview) {
+    this._preview = preview;
+    if (this._els) this._render();
+  }
+
+  _hide(hidden) {
+    if (this.hidden === hidden) return;
+    this.hidden = hidden;
+    this.dispatchEvent(new CustomEvent("card-visibility-changed", { bubbles: true, composed: true, detail: { value: !hidden } }));
   }
 
   /** The speakers that play along now. */
@@ -711,7 +761,7 @@ class JukeboxPartyCard extends JukeboxCard {
 
   _render() {
     const { card, coverIcon, title, name, play, playIcon, next, start, dialog } = this._els;
-    if (!this._state || this._started(this._state)) this._waiting = undefined;
+    if (!this._state) this._waiting = undefined;
     const guests = this._guests;
     card.classList.add("idle");
     coverIcon.setAttribute("icon", "mdi:party-popper");
@@ -724,6 +774,7 @@ class JukeboxPartyCard extends JukeboxCard {
     play.setAttribute("aria-label", "End the party");
     start.hidden = !this._state;
     if (!this._state) dialog.close();
+    this._hide(!!this._config.auto_hide && !this._preview && !this._open && !this._waiting && guests.length < 2);
   }
 
   _room({ entity_id: id, attributes }) {
@@ -750,6 +801,7 @@ class JukeboxPartyCard extends JukeboxCard {
     const others = ids.filter((id) => id !== lead.entity_id);
     const plays = channel && PLAYING.includes(lead.state) && FRISKY.exec(lead.attributes.media_content_id)?.[1] === channel;
     this._wait(channel || source, async () => {
+      const turn = (this._turn = {});
       try {
         // Music first, so the others never join the sound of the TV
         if (!plays) await this._start(channel, source);
@@ -757,9 +809,11 @@ class JukeboxPartyCard extends JukeboxCard {
         if (others.length) await this._call("join", { group_members: others }, lead.entity_id);
       } catch {
         // Home Assistant shows what went wrong
-        this._waiting = undefined;
-        this._render();
       }
+      // It has started when everyone has joined, unless you chose something else in the meantime
+      if (turn !== this._turn) return;
+      this._waiting = undefined;
+      this._render();
     });
   }
 }
@@ -776,6 +830,6 @@ if (!customElements.get("jukebox-card")) {
   window.customCards.push({
     type: "jukebox-party-card",
     name: "Jukebox Party Mode",
-    description: "Plays one choice on all speakers at the same volume.",
+    description: "Plays one choice on all Sonos speakers, as one group at the same volume.",
   });
 }
