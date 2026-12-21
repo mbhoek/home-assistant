@@ -32,3 +32,12 @@ Choose project scope if asked.
 The plugin adds no tools of its own. Spook's MCP tools come from Home Assistant:
 they need the Spook integration, Home Assistant 2026.11 or later, an
 administrator account, and an MCP server that serves the **Home Assistant** API.
+
+## Made with AI
+
+Most of this repository was written with heavy use of AI assistants, mainly
+Claude Code and GitHub Copilot CLI: the blueprints, the dashboard cards, the
+documentation and the changes to the Home Assistant setup itself. I decided
+what to build and how it should behave, and tested the results in my own home,
+but much of the code and text was generated. Review it before you use it in
+your own setup.
