@@ -114,6 +114,9 @@ class RoomLightingCard extends HTMLElement {
     this._next = find(".next");
     this._toggle = find(".toggle");
     this._icon = find(".icon");
+    // Without this, the pulse would play again each time the card is shown,
+    // for example when switching tabs.
+    this._icon.addEventListener("animationend", () => this._icon.classList.remove("pulse"));
     this._state = find(".state");
     this._probe = find(".probe");
     this._name = this._config.name || "Lights";
