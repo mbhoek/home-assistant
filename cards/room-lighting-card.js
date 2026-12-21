@@ -13,6 +13,7 @@ const LAYERS = [
   ["task", "Task", "square"],
 ];
 const MOTION_ICON = "mdi:motion-sensor";
+const MANUAL_ICON = "mdi:hand-back-right";
 const HOLD_MS = 500;
 
 const toList = (value) => (value == null ? [] : [].concat(value));
@@ -74,7 +75,10 @@ const STYLE = `
     background: var(--room-color); color: var(--card-background-color, #fff);
   }
   .badge ha-icon { --mdc-icon-size: 12px; display: flex; }
-  ha-card.motion .badge { display: grid; }
+  ha-card.motion .badge.motion, ha-card.manual .badge.manual { display: grid; }
+  /* Shown at the bottom while a lamp that is on was changed by hand, so
+     Adaptive Lighting leaves it alone. */
+  .badge.manual { top: auto; bottom: -4px; }
   /* Confirms a long press. */
   .icon.pulse { animation: pulse 0.6s ease-out; }
   @keyframes pulse {
@@ -112,7 +116,7 @@ class RoomLightingCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
-        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon><span class="badge"><ha-icon icon="${MOTION_ICON}"></ha-icon></span></span></button>
+        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon><span class="badge motion"><ha-icon icon="${MOTION_ICON}"></ha-icon></span><span class="badge manual"><ha-icon icon="${MANUAL_ICON}"></ha-icon></span></span></button>
         <button class="next" type="button">
           <span class="text"><span class="name"></span><span class="state"></span></span>
         </button>
@@ -204,6 +208,20 @@ class RoomLightingCard extends HTMLElement {
   }
 
 
+  // Whether a lamp of this room that is on is under manual control: changed by
+  // hand, so Adaptive Lighting leaves it alone. Groups count by their members.
+  _manualOn() {
+    const al = this._config.adaptive_lighting && this._hass.states[this._config.adaptive_lighting];
+    const manual = toList(al?.attributes.manual_control);
+    if (!manual.length) return false;
+    const members = (id) => {
+      const ids = this._hass.states[id]?.attributes.entity_id;
+      return Array.isArray(ids) ? [id, ...ids] : [id];
+    };
+    return this._layers.flatMap((layer) => layer.lights).flatMap(members)
+      .some((id) => manual.includes(id) && this._isOn(id));
+  }
+
   _isOn(entityId) {
     return this._hass?.states[entityId]?.state === "on";
   }
@@ -276,12 +294,16 @@ class RoomLightingCard extends HTMLElement {
     const override = this._config.override && this._hass.states[this._config.override];
     const byMotion = on && override?.state === "off";
     const unavailable = !this._layers.some((layer) => layer.lights.some(available));
+    const manual = on && this._manualOn();
 
     // One shape per layer the room has, lit when on. The words stay available
     // as the label.
     let text = "Off";
     if (unavailable) text = "Unavailable";
-    else if (on) text = layersOn.map((layer) => layer.label).join(" + ") + (byMotion ? ", switched on by motion" : "");
+    else if (on) {
+      text = layersOn.map((layer) => layer.label).join(" + ")
+        + (byMotion ? ", switched on by motion" : "") + (manual ? ", changed by hand" : "");
+    }
     this._state.replaceChildren(...(unavailable ? [text] : this._layers.map((layer) => {
       const active = layersOn.includes(layer);
       const el = document.createElement("span");
@@ -307,6 +329,7 @@ class RoomLightingCard extends HTMLElement {
     if (this._roomIcon.getAttribute("icon") !== icon) this._roomIcon.setAttribute("icon", icon);
     this._card.classList.toggle("on", on);
     this._card.classList.toggle("motion", byMotion);
+    this._card.classList.toggle("manual", manual);
     const look = on ? this._lightLook(this._lightsOn()) : {};
     this._card.style.setProperty("--light-color", on ? this._displayColor(look) : "");
     this._next.disabled = !available(this._config.button);
