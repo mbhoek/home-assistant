@@ -128,23 +128,43 @@ class RoomLightingCard extends HTMLElement {
     });
   }
 
-  // Calls reset after a press of HOLD_MS, and then ignores the click that
-  // follows it. Only with an Adaptive Lighting switch set.
+  // A press of at least HOLD_MS resets instead of doing the button's own
+  // action. The reset happens as soon as the time is up while the finger is
+  // still down, or else when the click comes, measured from the press, so a
+  // cancelled timer (touch screens do that) cannot turn it into a tap.
   _holdToReset(button) {
     let timer = null;
-    let held = false;
-    const cancel = () => { clearTimeout(timer); timer = null; };
-    button.addEventListener("pointerdown", () => {
-      held = false;
+    let downAt = 0;
+    let done = false;
+    let start = null;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    const reset = () => { stop(); done = true; this._reset(); };
+    const press = (x, y) => {
       if (!this._config.adaptive_lighting || button.disabled) return;
-      timer = setTimeout(() => { held = true; timer = null; this._reset(); }, HOLD_MS);
-    });
-    for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, cancel);
+      downAt = Date.now();
+      done = false;
+      start = [x, y];
+      stop();
+      timer = setTimeout(reset, HOLD_MS);
+    };
+    // A finger that moves more than a little is scrolling, not holding.
+    const move = (x, y) => {
+      if (start && Math.hypot(x - start[0], y - start[1]) > 10) { stop(); downAt = 0; start = null; }
+    };
+    button.addEventListener("pointerdown", (e) => press(e.clientX, e.clientY));
+    button.addEventListener("touchstart", (e) => { if (!downAt || Date.now() - downAt > 50) press(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    button.addEventListener("pointermove", (e) => move(e.clientX, e.clientY));
+    button.addEventListener("touchmove", (e) => move(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
     button.addEventListener("contextmenu", (event) => event.preventDefault());
     button.addEventListener("click", (event) => {
+      const held = done || (downAt && Date.now() - downAt >= HOLD_MS);
+      stop();
+      downAt = 0;
+      start = null;
       if (!held) return;
-      held = false;
       event.stopImmediatePropagation();
+      if (!done) this._reset();
+      done = false;
     }, true);
   }
 
