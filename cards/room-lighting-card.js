@@ -15,7 +15,6 @@ const LAYERS = [
 const MOTION_ICON = "mdi:motion-sensor";
 const HOLD_MS = 500;
 const BUSY_MS = 8000;
-const SETTLE_MS = 1500;
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -274,35 +273,23 @@ class RoomLightingCard extends HTMLElement {
     return this._layers.flatMap((layer) => layer.lights).map((id) => this._hass.states[id]?.state).join();
   }
 
-  // Shows a spinning ring around the room icon until the lights have changed
-  // and then stayed the same for SETTLE_MS: the automation switches the layers
-  // one after another. BUSY_MS at most, also when nothing happens.
+  // Shows a spinning ring around the room icon until the lights change, or
+  // for BUSY_MS at most when nothing happens.
   _busy() {
     this._busyFrom = this._signature();
-    this._busyLast = this._busyFrom;
     clearTimeout(this._busyTimer);
-    clearTimeout(this._settleTimer);
     this._busyTimer = setTimeout(() => this._idle(), BUSY_MS);
     this._card.classList.add("busy");
   }
 
   _idle() {
     clearTimeout(this._busyTimer);
-    clearTimeout(this._settleTimer);
     this._busyFrom = null;
     this._card.classList.remove("busy");
   }
 
-  _busyCheck() {
-    const now = this._signature();
-    if (now === this._busyLast) return;
-    this._busyLast = now;
-    clearTimeout(this._settleTimer);
-    this._settleTimer = setTimeout(() => this._idle(), SETTLE_MS);
-  }
-
   _update() {
-    if (this._busyFrom != null) this._busyCheck();
+    if (this._busyFrom != null && this._signature() !== this._busyFrom) this._idle();
     const available = (id) => {
       const state = this._hass.states[id]?.state;
       return state !== undefined && state !== "unavailable";
