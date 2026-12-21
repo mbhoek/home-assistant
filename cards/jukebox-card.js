@@ -97,6 +97,7 @@ const STYLE = `
   .idle .cover { flex-basis: 36px; height: 36px; margin-inline-start: 10px; border-radius: 50%; --mdc-icon-size: 24px; }
   .idle .cover img, .idle .volume, .idle .next { display: none; }
   .idle .body { flex-direction: row; align-items: center; padding: 0 50px 0 10px; }
+  .idle.bare .body { padding-right: 10px; }
   .idle .info { display: block; flex: 1; min-width: 0; }
   .idle .title { width: auto; font-size: 14px; line-height: 20px; }
   .idle .name { line-height: 16px; }
@@ -303,7 +304,9 @@ class JukeboxCard extends HTMLElement {
     // TV sound cannot be paused, a video only when its player allows it
     const control = !!video || !input;
     const runs = PLAYING.includes(shown?.state);
-    play.hidden = !control;
+    // An unavailable speaker can do nothing: no buttons, and no room kept for them
+    play.hidden = off || !control;
+    this._els.card.classList.toggle("bare", this._els.start.hidden);
     playIcon.setAttribute("icon", runs ? "mdi:pause" : "mdi:play");
     play.setAttribute("aria-label", runs ? "Pause" : "Play");
     play.disabled = off || (!!video && !(video.attributes.supported_features & PAUSE));
