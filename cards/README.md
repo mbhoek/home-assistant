@@ -54,17 +54,19 @@ override: input_boolean.office_override
 
 ## Now playing card (`now-playing-card.js`)
 
-One full-width card per media player, with the cover, the title, the player's name, volume, play/pause and next. Made for Sonos, but it uses only Home Assistant's own media player actions. The card has three forms, and every control keeps its column when it changes:
+One full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a music list. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the list, play and next keep their column when it changes form:
 
-- **Playing or paused:** the full card. Next is greyed out for radio, which has no next track.
-- **Idle:** one row as tall as a tile, with play.
+- **Something is loaded, playing or paused:** the full card. Next is greyed out for radio, which has no next track.
+- **Nothing is loaded:** one row as tall as a tile, with play and the music list.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
 
 What you can tap:
 
 - **Cover, icon or name:** the player's details.
 - **Music list:** starts one of the player's own sources, such as the Sonos favorites.
-- **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the list also has the Frisky streams. While one plays, a row of buttons switches between them. The card asks Home Assistant to play a stream by name and never handles its address.
+- **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the list also has the Frisky streams. While one is loaded, a row of buttons switches between them. The card asks Home Assistant to play a stream by name and never handles its address.
+
+With a `video` player, such as Plex on a TV that plays through the speaker, the card also shows the series, episode or film. Whatever is playing goes first; if both or neither play, the music does. The volume stays the speaker's. Play/pause controls the video if its player allows that, and is greyed out otherwise.
 
 ### Install
 
@@ -82,3 +84,4 @@ name: Living room
 |---|---|
 | `entity` | The media player (required) |
 | `name` | Defaults to the player's own name |
+| `video` | A media player whose picture and title to show, such as Plex on the TV (optional) |
