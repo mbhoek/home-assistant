@@ -51,3 +51,34 @@ override: input_boolean.office_override
 | `name` | Defaults to *Lights* |
 | `icon` | Defaults to `mdi:lightbulb-group`, and `mdi:lightbulb-group-off` while the room is off |
 | `icon_off` | Icon while the room is off, for a custom `icon` (optional). Without it, a custom icon stays the same |
+
+## Now playing card (`now-playing-card.js`)
+
+One full-width card per media player, with the cover, the title, the player's name, volume, play/pause and next. Made for Sonos, but it uses only Home Assistant's own media player actions. The card has three forms, and every control keeps its column when it changes:
+
+- **Playing or paused:** the full card. Next is greyed out for radio, which has no next track.
+- **Idle:** one row as tall as a tile, with play.
+- **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
+
+What you can tap:
+
+- **Cover, icon or name:** the player's details.
+- **Music list:** starts one of the player's own sources, such as the Sonos favorites.
+- **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the list also has the Frisky streams. While one plays, a row of buttons switches between them. The card asks Home Assistant to play a stream by name and never handles its address.
+
+### Install
+
+The same as the room lighting card, with `now-playing-card.js` as the file name.
+
+### Configuration
+
+```yaml
+type: custom:now-playing-card
+entity: media_player.living_room
+name: Living room
+```
+
+| Option | Value |
+|---|---|
+| `entity` | The media player (required) |
+| `name` | Defaults to the player's own name |
