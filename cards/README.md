@@ -2,7 +2,7 @@
 
 ## Room lighting card (`room-lighting-card.js`)
 
-Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with an icon per layer: a light strip for Indirect, a ceiling light for Direct and a desk lamp for Task. Lit icons are on, dimmed ones are off. While the room is on, its icons take the colour and brightness of the lights.
+Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with a shape per layer: a ring for Indirect, a dot for Direct and a square for Task. Lit shapes are on, faint ones are off. While the room is on, its icon and shapes take the colour and brightness of the lights.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
@@ -30,6 +30,6 @@ override: input_boolean.office_override
 | `button` | The `input_button` helper set as **Dashboard buttons** in the room's automation (required) |
 | `indirect`, `direct`, `task` | The same lights as in the automation: one entity or a list. At least one layer is required |
 | `adaptive_lighting` | The room's main Adaptive Lighting switch (optional). The card then shows the colour and brightness Adaptive Lighting sets, unless a light is under manual control. Without it, the card uses the lights' own colour and brightness |
-| `override` | The room's manual override helper, for rooms with a motion sensor (optional). The card then shows a motion sensor icon, lit while the lights are on because of motion |
+| `override` | The room's manual override helper, for rooms with a motion sensor (optional). The card then shows a small *auto* badge on the room icon while the lights are on because of motion |
 | `name` | Defaults to *Lights* |
 | `icon` | Defaults to `mdi:lightbulb-group` |

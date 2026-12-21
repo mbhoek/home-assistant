@@ -4,12 +4,14 @@
  * the next light mode; tap the room icon to switch the room off, or, when it
  * is off, all its lights on. See cards/README.md.
  */
+// Each layer has its own shape: a ring for indirect (bounced) light, a dot for
+// direct light and a square for task light.
 const LAYERS = [
-  ["indirect", "Indirect", "mdi:led-strip-variant"],
-  ["direct", "Direct", "mdi:ceiling-light"],
-  ["task", "Task", "mdi:desk-lamp"],
+  ["indirect", "Indirect", "ring"],
+  ["direct", "Direct", "dot"],
+  ["task", "Task", "square"],
 ];
-const MOTION_ICON = "mdi:motion-sensor";
+const AUTO_ICON = "mdi:refresh-auto";
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -47,15 +49,27 @@ const STYLE = `
   .text { min-width: 0; display: flex; flex-direction: column; }
   .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name { font-size: 14px; font-weight: 500; line-height: 20px; }
-  .state { font-size: 12px; line-height: 16px; display: flex; gap: 4px; align-items: center; }
-  .state ha-icon { --mdc-icon-size: 16px; color: var(--disabled-text-color); }
-  .state ha-icon.active { color: var(--room-color); }
+  .state { font-size: 12px; line-height: 16px; min-height: 16px; display: flex; gap: 6px; align-items: center; }
+  /* Shape = layer, colour = state: light colour when on, faint grey when off. */
+  .shape { flex: none; width: 12px; height: 12px; box-sizing: border-box; color: var(--disabled-text-color); opacity: 0.5; }
+  .shape.active { color: var(--room-color); opacity: 1; filter: var(--light-brightness, none); }
+  .ring { border: 2.5px solid currentColor; border-radius: 50%; }
+  .dot { background: currentColor; border-radius: 50%; }
+  .square { background: currentColor; border-radius: 3px; width: 11px; height: 11px; }
+  /* Shown on the room icon only while motion switched the room on. */
+  .badge {
+    position: absolute; top: -4px; right: -4px; width: 16px; height: 16px;
+    display: none; place-items: center; border-radius: 50%;
+    background: var(--room-color); color: var(--card-background-color, #fff);
+  }
+  .badge ha-icon { --mdc-icon-size: 12px; }
+  ha-card.motion .badge { display: grid; }
 `;
 
 class RoomLightingCard extends HTMLElement {
   setConfig(config) {
     if (!config.button) throw new Error("Set 'button' to the room's input_button helper");
-    this._layers = LAYERS.map(([key, label, icon]) => ({ label, icon, lights: toList(config[key]) }))
+    this._layers = LAYERS.map(([key, label, shape]) => ({ label, shape, lights: toList(config[key]) }))
       .filter((layer) => layer.lights.length > 0);
     if (!this._layers.length) throw new Error("Set at least one of 'indirect', 'direct' or 'task'");
     this._config = config;
@@ -73,7 +87,7 @@ class RoomLightingCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
-        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon></span></button>
+        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon><span class="badge"><ha-icon icon="${AUTO_ICON}"></ha-icon></span></span></button>
         <button class="next" type="button">
           <span class="text"><span class="name"></span><span class="state"></span></span>
         </button>
@@ -85,7 +99,7 @@ class RoomLightingCard extends HTMLElement {
     this._state = find(".state");
     this._name = this._config.name || "Lights";
     find(".name").textContent = this._name;
-    find(".icon ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
+    find(".icon > ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
     this._next.addEventListener("click", () =>
       this._call("input_button", "press", this._config.button));
     // Room on: switch it off. Room off: all layers on, and, like a button press
@@ -150,25 +164,22 @@ class RoomLightingCard extends HTMLElement {
     const byMotion = on && override?.state === "off";
     const unavailable = !this._layers.some((layer) => layer.lights.some(available));
 
-    // One icon per layer the room has, lit when on, plus a motion icon in rooms
-    // with an override helper. The words stay available as the label.
+    // One shape per layer the room has, lit when on. The words stay available
+    // as the label.
     let text = "Off";
     if (unavailable) text = "Unavailable";
-    else if (on) text = layersOn.map((layer) => layer.label).join(" + ") + (byMotion ? ", motion" : "");
-    const icons = unavailable ? [] : [
-      ...this._layers.map((layer) => [layer.icon, layersOn.includes(layer)]),
-      ...(this._config.override ? [[MOTION_ICON, byMotion]] : []),
-    ];
-    this._state.replaceChildren(...(unavailable ? [text] : icons.map(([icon, active]) => {
-      const el = document.createElement("ha-icon");
-      el.setAttribute("icon", icon);
-      el.classList.toggle("active", active);
+    else if (on) text = layersOn.map((layer) => layer.label).join(" + ") + (byMotion ? ", switched on by motion" : "");
+    this._state.replaceChildren(...(unavailable ? [text] : this._layers.map((layer) => {
+      const el = document.createElement("span");
+      el.className = `shape ${layer.shape}`;
+      el.classList.toggle("active", layersOn.includes(layer));
       return el;
     })));
     this._state.setAttribute("aria-label", text);
     this._state.title = text;
 
     this._card.classList.toggle("on", on);
+    this._card.classList.toggle("motion", byMotion);
     const look = on ? this._lightLook(this._lightsOn()) : {};
     this._card.style.setProperty("--light-color", look.rgb ? `rgb(${look.rgb.join(",")})` : "");
     // Same mapping as Home Assistant's own light tiles.
