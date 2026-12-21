@@ -235,29 +235,35 @@ class RoomLightingCard extends HTMLElement {
     if (!base) return "";
     const factor = look.brightness != null ? (look.brightness + 245) / 500 : 1;
     let color = base.slice(0, 3).map((v) => v * factor);
-    let bg = this._resolve("var(--ha-card-background, var(--card-background-color, #fff))");
-    if (bg && bg[3] < 0.5) bg = this._resolve("var(--primary-background-color, #fff)");
-    if (bg) {
-      const lum = (c) => {
-        const [r, g, b] = c.map((v) => {
-          const x = v / 255;
-          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const contrast = (a, b) => {
-        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-        return (hi + 0.05) / (lo + 0.05);
-      };
-      // Change only the lightness, keeping hue and (up to a point) saturation,
-      // so pale colours become clear ones and not grey ones.
-      const [h, sat, light] = toHsl(color);
+    const lum = (c) => {
+      const [r, g, b] = c.map((v) => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    // Changes only the lightness, keeping hue and (up to a point) saturation,
+    // so pale colours become clear ones and not grey ones.
+    const standOut = (c, bg) => {
+      const [h, sat, light] = toHsl(c);
       const darker = lum(bg) > 0.18;
       const keep = Math.min(sat, 0.6);
-      for (let l = light; contrast(color, bg) < 3 && l >= 0 && l <= 1; l += darker ? -0.02 : 0.02) {
-        color = fromHsl(h, keep, l);
+      for (let l = light; contrast(c, bg) < 3 && l >= 0 && l <= 1; l += darker ? -0.02 : 0.02) {
+        c = fromHsl(h, keep, l);
       }
-    }
+      return c;
+    };
+    // The same colours in light and dark themes: always made to stand out on
+    // white first. Only if that is too dark for the actual card background, as
+    // can happen with a dim night setting on a dark theme, is it lightened.
+    color = standOut(color, [255, 255, 255]);
+    let bg = this._resolve("var(--ha-card-background, var(--card-background-color, #fff))");
+    if (bg && bg[3] < 0.5) bg = this._resolve("var(--primary-background-color, #fff)");
+    if (bg) color = standOut(color, bg.slice(0, 3));
     return `rgb(${color.map(Math.round).join(",")})`;
   }
 

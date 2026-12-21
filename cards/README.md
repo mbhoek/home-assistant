@@ -2,7 +2,7 @@
 
 ## Room lighting card (`room-lighting-card.js`)
 
-Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with a shape per layer: a ring for Indirect, a dot for Direct and a square for Task. Lit shapes are on, faint ones are off. While the room is on, its icon and shapes take the colour and brightness of the lights. Colours that would be hard to see on the card, such as pale light on a light theme, are made darker or lighter until they stand out. White light shows its colour temperature, from orange for warm light to blue for cool light, like the Adaptive Lighting colour charts.
+Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with a shape per layer: a ring for Indirect, a dot for Direct and a square for Task. Lit shapes are on, faint ones are off. While the room is on, its icon and shapes take the colour and brightness of the lights. Pale colours are made darker until they stand out on a white card, and the card uses those same colours on a dark theme, only lightening one that would get lost there. White light shows its colour temperature, from orange for warm light to blue for cool light, like the Adaptive Lighting colour charts.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
