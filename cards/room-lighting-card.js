@@ -22,6 +22,7 @@ const STYLE = `
   ha-card {
     display: flex; align-items: center; height: 100%; min-height: 56px;
     box-sizing: border-box; overflow: hidden;
+    container: room / inline-size;
     --room-color: var(--state-inactive-color, #9e9e9e);
   }
   ha-card.on { --room-color: var(--light-color, var(--state-light-active-color, #ffc107)); }
@@ -55,6 +56,14 @@ const STYLE = `
   /* Shape = layer, colour = state: light colour when on, faint grey when off. */
   .shape { flex: none; width: 12px; height: 12px; box-sizing: border-box; color: var(--disabled-text-color); opacity: 0.5; }
   .shape.active { color: var(--room-color); opacity: 1; }
+  /* Layer names next to the shapes, only when the card is wide enough. */
+  .layer { display: flex; align-items: center; gap: 4px; }
+  .layer-name { display: none; color: var(--secondary-text-color); }
+  .layer.active .layer-name { color: var(--primary-text-color); }
+  @container room (min-width: 300px) {
+    .layer-name { display: inline; }
+    .state { gap: 12px; }
+  }
   .ring { border: 2.5px solid currentColor; border-radius: 50%; }
   .dot { background: currentColor; border-radius: 50%; }
   .square { background: currentColor; border-radius: 3px; width: 11px; height: 11px; }
@@ -274,9 +283,17 @@ class RoomLightingCard extends HTMLElement {
     if (unavailable) text = "Unavailable";
     else if (on) text = layersOn.map((layer) => layer.label).join(" + ") + (byMotion ? ", switched on by motion" : "");
     this._state.replaceChildren(...(unavailable ? [text] : this._layers.map((layer) => {
+      const active = layersOn.includes(layer);
       const el = document.createElement("span");
-      el.className = `shape ${layer.shape}`;
-      el.classList.toggle("active", layersOn.includes(layer));
+      el.className = "layer";
+      el.classList.toggle("active", active);
+      const shape = document.createElement("span");
+      shape.className = `shape ${layer.shape}`;
+      shape.classList.toggle("active", active);
+      const name = document.createElement("span");
+      name.className = "layer-name";
+      name.textContent = layer.label;
+      el.append(shape, name);
       return el;
     })));
     this._state.setAttribute("aria-label", text);
