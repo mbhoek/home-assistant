@@ -5,10 +5,11 @@
  * cards/README.md.
  */
 const LAYERS = [
-  ["indirect", "Indirect"],
-  ["direct", "Direct"],
-  ["task", "Task"],
+  ["indirect", "Indirect", "mdi:led-strip-variant"],
+  ["direct", "Direct", "mdi:ceiling-light"],
+  ["task", "Task", "mdi:desk-lamp"],
 ];
+const MOTION_ICON = "mdi:motion-sensor";
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -48,13 +49,15 @@ const STYLE = `
   .text { min-width: 0; display: flex; flex-direction: column; }
   .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name { font-size: 14px; font-weight: 500; line-height: 20px; }
-  .state { font-size: 12px; line-height: 16px; }
+  .state { font-size: 12px; line-height: 16px; display: flex; gap: 4px; align-items: center; }
+  .state ha-icon { --mdc-icon-size: 16px; color: var(--disabled-text-color); }
+  .state ha-icon.active { color: var(--room-color); }
 `;
 
 class RoomLightingCard extends HTMLElement {
   setConfig(config) {
     if (!config.button) throw new Error("Set 'button' to the room's input_button helper");
-    this._layers = LAYERS.map(([key, label]) => ({ label, lights: toList(config[key]) }))
+    this._layers = LAYERS.map(([key, label, icon]) => ({ label, icon, lights: toList(config[key]) }))
       .filter((layer) => layer.lights.length > 0);
     if (!this._layers.length) throw new Error("Set at least one of 'indirect', 'direct' or 'task'");
     this._config = config;
@@ -138,14 +141,29 @@ class RoomLightingCard extends HTMLElement {
     const layersOn = this._layers.filter((layer) => layer.lights.some((id) => this._isOn(id)));
     const on = layersOn.length > 0;
 
-    let text = "Off";
-    if (!this._layers.some((layer) => layer.lights.some(available))) text = "Unavailable";
-    else if (on && this._layers.length > 2 && layersOn.length === this._layers.length) text = "All";
-    else if (on) text = layersOn.map((layer) => layer.label).join(" + ");
     // Buttons and the dashboard switch the override helper on; motion does not.
     // So a room that is on while the override is off was switched on by motion.
     const override = this._config.override && this._hass.states[this._config.override];
-    if (on && override?.state === "off") text += " · Motion";
+    const byMotion = on && override?.state === "off";
+    const unavailable = !this._layers.some((layer) => layer.lights.some(available));
+
+    // One icon per layer the room has, lit when on, plus a motion icon in rooms
+    // with an override helper. The words stay available as the label.
+    let text = "Off";
+    if (unavailable) text = "Unavailable";
+    else if (on) text = layersOn.map((layer) => layer.label).join(" + ") + (byMotion ? ", motion" : "");
+    const icons = unavailable ? [] : [
+      ...this._layers.map((layer) => [layer.icon, layersOn.includes(layer)]),
+      ...(this._config.override ? [[MOTION_ICON, byMotion]] : []),
+    ];
+    this._state.replaceChildren(...(unavailable ? [text] : icons.map(([icon, active]) => {
+      const el = document.createElement("ha-icon");
+      el.setAttribute("icon", icon);
+      el.classList.toggle("active", active);
+      return el;
+    })));
+    this._state.setAttribute("aria-label", text);
+    this._state.title = text;
 
     this._card.classList.toggle("on", on);
     const look = on ? this._lightLook(this._lightsOn()) : {};
@@ -153,7 +171,6 @@ class RoomLightingCard extends HTMLElement {
     // Same mapping as Home Assistant's own light tiles.
     this._card.style.setProperty("--light-brightness",
       look.brightness != null ? `brightness(${(look.brightness + 245) / 5}%)` : "");
-    this._state.textContent = text;
     this._next.disabled = !available(this._config.button);
     this._off.disabled = !on;
   }
