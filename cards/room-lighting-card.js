@@ -11,7 +11,7 @@ const LAYERS = [
   ["direct", "Direct", "dot"],
   ["task", "Task", "square"],
 ];
-const AUTO_ICON = "mdi:refresh-auto";
+const MOTION_ICON = "mdi:motion";
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -62,7 +62,7 @@ const STYLE = `
     display: none; place-items: center; border-radius: 50%;
     background: var(--room-color); color: var(--card-background-color, #fff);
   }
-  .badge ha-icon { --mdc-icon-size: 12px; }
+  .badge ha-icon { --mdc-icon-size: 12px; display: flex; }
   ha-card.motion .badge { display: grid; }
 `;
 
@@ -87,7 +87,7 @@ class RoomLightingCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
-        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon><span class="badge"><ha-icon icon="${AUTO_ICON}"></ha-icon></span></span></button>
+        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon><span class="badge"><ha-icon icon="${MOTION_ICON}"></ha-icon></span></span></button>
         <button class="next" type="button">
           <span class="text"><span class="name"></span><span class="state"></span></span>
         </button>
