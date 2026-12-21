@@ -66,6 +66,14 @@ const STYLE = `
   }
   .badge ha-icon { --mdc-icon-size: 12px; display: flex; }
   ha-card.motion .badge { display: grid; }
+  /* Confirms a long press. */
+  .icon.pulse { animation: pulse 0.6s ease-out; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 var(--room-color); transform: scale(1); }
+    30% { transform: scale(1.15); }
+    100% { box-shadow: 0 0 0 14px transparent; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) { .icon.pulse { animation: none; } }
   .probe { display: none; }
 `;
 
@@ -105,6 +113,7 @@ class RoomLightingCard extends HTMLElement {
     this._card = find("ha-card");
     this._next = find(".next");
     this._toggle = find(".toggle");
+    this._icon = find(".icon");
     this._state = find(".state");
     this._probe = find(".probe");
     this._name = this._config.name || "Lights";
@@ -168,16 +177,20 @@ class RoomLightingCard extends HTMLElement {
     }, true);
   }
 
-  // Adaptive Lighting takes back all the room's lights it manages: no more
-  // manual control, and the lights that are on get its current colour and
-  // brightness. Lights that are off stay off.
+  // Back to the room's defaults: Adaptive Lighting takes back all the lights
+  // it manages (it then adapts the ones that are on straight away; lights
+  // that are off stay off), and in a room with an override helper, motion is
+  // in charge again. The room icon pulses to confirm.
   _reset() {
-    const entityId = this._config.adaptive_lighting;
     this.dispatchEvent(new CustomEvent("haptic", { detail: "success", bubbles: true, composed: true }));
-    this._hass.callService("adaptive_lighting", "set_manual_control", { entity_id: entityId, manual_control: false })
-      .then(() => this._hass.callService("adaptive_lighting", "apply",
-        { entity_id: entityId, adapt_brightness: true, adapt_color: true, turn_on_lights: false, transition: 1 }));
+    this._icon.classList.remove("pulse");
+    void this._icon.offsetWidth;
+    this._icon.classList.add("pulse");
+    this._hass.callService("adaptive_lighting", "set_manual_control",
+      { entity_id: this._config.adaptive_lighting, manual_control: false });
+    if (this._config.override) this._call("input_boolean", "turn_off", this._config.override, false);
   }
+
 
   _isOn(entityId) {
     return this._hass?.states[entityId]?.state === "on";
