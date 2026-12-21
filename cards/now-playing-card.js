@@ -2,8 +2,8 @@
  * Now playing card: cover, title, artist, player name, volume, play/pause, next
  * and a panel to choose music from: the Frisky streams and the player's own
  * sources.
- * A player with nothing loaded is one low row, as tall as a tile: name, play and
- * the panel.
+ * A player that is idle for a minute becomes one low row, as tall as a tile:
+ * name, play and the panel.
  * Sound from the TV or line-in cannot be paused: that row has the volume
  * instead. Every control keeps its place when the card changes form.
  * With a video player, such as Plex on the TV, the card shows what that plays
@@ -24,16 +24,20 @@ const ENDLESS = /^(x-rincon-mp3radio|x-sonosapi-stream|hls-radio|x-sonos-htastre
 const FRISKY = /stream\.(\w+)\.friskyradio\.com/;
 const FRISKY_CHANNELS = { frisky: "Frisky", chill: "Chill", deep: "Deep", classics: "Classics" };
 const SWITCH_MS = 15000;
+// How long the full card stays after the player became idle
+const IDLE_MS = 60000;
+const MORPH_MS = 500;
+const SPRING = "cubic-bezier(0.34, 1.4, 0.64, 1)";
 const INPUTS = { TV: "mdi:television", "Line-in": "mdi:audio-input-stereo-minijack" };
 
 const STYLE = `
-  :host { display: block; height: 100%; }
+  :host { display: block; position: relative; height: 100%; }
   ha-card { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
   .main { flex: 1; display: flex; position: relative; min-height: 96px; }
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-  .cover { flex: 0 0 96px; position: relative; display: grid; place-items: center;
+  .cover { flex: 0 0 96px; position: relative; overflow: hidden; display: grid; place-items: center;
     background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 40px; }
   .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 6px 7px 16px; }
@@ -88,6 +92,10 @@ const STYLE = `
   .idle .name:empty { display: none; }
   .idle .play { background: none; color: var(--primary-text-color); --mdc-icon-size: 26px; }
   .idle .artist:not(:empty) + .name::before { content: none; }
+  /* While it changes form, the content has its new place and the card its own height */
+  .morphing .main { flex: none; }
+  .morphing .cover img { display: block; }
+  .ghost { position: absolute; inset: 0 0 auto; overflow: hidden; pointer-events: none; }
   /* The panel to choose music from */
   dialog { box-sizing: border-box; width: 100%; max-width: 480px; max-height: 85vh; max-height: 85dvh; margin: auto auto 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom));
     border: 0; border-radius: 24px 24px 0 0; overflow: auto; overscroll-behavior: contain;
@@ -179,12 +187,15 @@ class NowPlayingCard extends HTMLElement {
       <dialog aria-label="Choose music"></dialog>`;
     const $ = (selector) => root.querySelector(selector);
     this._els = {
-      card: $("ha-card"), coverIcon: $(".cover ha-icon"), img: $("img"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
+      card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
       playIcon: $(".play ha-icon"), volume: $("input"), percent: $(".percent"),
       next: $(".next"), start: $(".start"), dialog: $("dialog"),
     };
     const { img, play, volume, next } = this._els;
-    img.addEventListener("load", () => (img.hidden = false));
+    img.addEventListener("load", () => {
+      if (img.hidden && !this._still) img.animate({ opacity: [0, 1] }, 250);
+      img.hidden = false;
+    });
     img.addEventListener("error", () => (img.hidden = true));
     for (const el of [$(".cover"), $(".info")]) el.addEventListener("click", () => this._moreInfo());
     play.addEventListener("click", () => {
@@ -230,8 +241,12 @@ class NowPlayingCard extends HTMLElement {
     const playing = PLAYING.includes(state?.state);
 
     const input = playing && INPUTS[attributes.source] ? attributes.source : undefined;
-    // Paused radio becomes idle, but still has its stream
-    const loaded = ACTIVE.includes(state?.state) || (state?.state === "idle" && !!attributes.media_content_id);
+    if (off || INPUTS[live.attributes.source]) this._music = undefined;
+    else if (ACTIVE.includes(live.state)) this._music = live.attributes;
+    // A player that just became idle keeps the full card for a while, with what it played
+    if (!this._waiting) this._recent = this._justIdle(live);
+    const content = this._recent && !attributes.media_content_id ? this._music : attributes;
+    const loaded = ACTIVE.includes(state?.state) || !!this._recent;
     // A video that plays goes before music that does not
     const music = !input && loaded && (playing || !PLAYING.includes(this._video?.state));
     const video = !off && !music && input !== "Line-in" && ACTIVE.includes(this._video?.state) ? this._video : undefined;
@@ -239,13 +254,17 @@ class NowPlayingCard extends HTMLElement {
     const shown = video ?? state;
     this._shown = shown?.entity_id;
     const player = this._config.name || attributes.friendly_name || this._config.entity;
-    const say = (of) => this._hass.formatEntityState(of, of.state === "idle" ? "paused" : of.state);
+    const say = (of) => this._hass.formatEntityState(of);
     // The low row and its icon already say that nothing plays, or the TV
     const status = state && !input && state.state !== "idle" ? say(state) : "";
+    const form = !idle ? "full" : input ? "input" : "idle";
+    const before = this._form && this._form !== form && this._snapshot();
+    const grows = !idle && this._form !== "full";
+    this._form = form;
     this._els.card.classList.toggle("idle", idle);
     this._els.card.classList.toggle("input", idle && !!input);
     this._els.coverIcon.setAttribute("icon", video ? INPUTS.TV : input ? INPUTS[input] : idle ? "mdi:speaker" : "mdi:music");
-    const track = video ? this._episode(video.attributes) : this._track(attributes);
+    const track = video ? this._episode(video.attributes) : this._track(content);
     title.textContent = idle ? player : track.title || say(shown);
     artist.textContent = (!this._waiting && track.artist) || "";
     this._els.start.hidden = off || !(this._hasFrisky || live.attributes.source_list?.length);
@@ -260,7 +279,8 @@ class NowPlayingCard extends HTMLElement {
     const level = live?.attributes.volume_level;
     volume.disabled = off || level === undefined;
     if (!this._dragging) this._level(Math.round((level ?? 0) * 100));
-    this._cover(video?.attributes ?? attributes);
+    // The low row has no cover
+    if (!idle) this._cover(video?.attributes ?? content, grows);
 
     const id = attributes.media_content_id ?? "";
     this._els.next.hidden = !control;
@@ -268,7 +288,94 @@ class NowPlayingCard extends HTMLElement {
     const starting = this._waiting && (FRISKY_CHANNELS[this._waiting] ?? this._waiting);
     name.textContent = starting ? (idle && input ? `${starting}…` : `Starting ${starting}…`)
       : idle ? status : track.connecting ? player : `${player} · ${say(shown)}`;
+    if (before) this._morph(before);
   }
+
+  /** Whether the player became idle less than a minute ago, with music to show for it. */
+  _justIdle(live) {
+    clearTimeout(this._idleTimer);
+    const id = live?.attributes.media_content_id;
+    if (live?.state !== "idle" || !(id ? !id.startsWith("x-sonos-htastream:") : this._music)) return false;
+    let left = Math.min(IDLE_MS, Date.parse(live.last_changed) + IDLE_MS - Date.now());
+    // Not while you are moving the slider
+    if (this._dragging && this._form === "full") left = Math.max(left, 1000);
+    if (!(left > 0)) return false;
+    this._idleTimer = setTimeout(() => this._render(), left + 20);
+    return true;
+  }
+
+  get _still() {
+    return matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  /** Where everything is now, relative to the card. */
+  _places() {
+    const { card, cover, play, start } = this._els;
+    const box = card.getBoundingClientRect();
+    const place = (el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      const { borderRadius, backgroundColor, color } = getComputedStyle(el);
+      return { x: left - box.left, y: top - box.top, width, height, style: { borderRadius, backgroundColor, color } };
+    };
+    return { height: box.height, parts: new Map([cover, play, start].map((el) => [el, place(el)])) };
+  }
+
+  /** The card as it looks before it changes form, with a copy that can fade out. */
+  _snapshot() {
+    const { card, main } = this._els;
+    if (!this.isConnected || this._still || document.hidden || !card.offsetHeight) return undefined;
+    const places = this._places();
+    this._settle();
+    const ghost = document.createElement("div");
+    ghost.className = `ghost ${card.className}`;
+    ghost.inert = true;
+    ghost.append(main.cloneNode(true));
+    return { ...places, ghost };
+  }
+
+  /** Lets the card grow or shrink from its old form into the new one. */
+  _morph({ height, parts, ghost }) {
+    const { card, info, volume, next, img, coverIcon } = this._els;
+    card.classList.add("morphing");
+    const after = this._places();
+    const moves = [];
+    const move = (el, frames, options) =>
+      moves.push(el.animate(frames, { duration: MORPH_MS, easing: SPRING, fill: "backwards", ...options }));
+    const full = this._form === "full";
+    // The cards below move along, so without a bounce. Growing makes room before the controls arrive
+    move(card, { height: [`${height}px`, `${after.height}px`] }, { easing: full ? "cubic-bezier(0.1, 0.8, 0.2, 1)" : "cubic-bezier(0.3, 0, 0.2, 1)" });
+    for (const [el, to] of after.parts) {
+      const from = parts.get(el);
+      if (!to.width) continue;
+      if (!from.width) {
+        move(el, { opacity: [0, 1], transform: ["scale(0.5)", "none"] });
+        continue;
+      }
+      move(el, [
+        { transformOrigin: "0 0", transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`, ...from.style },
+        { transformOrigin: "0 0", transform: "none", ...to.style },
+      ]);
+      // This part moves itself, so it is not in the copy
+      ghost.querySelector(`.${el.className}`).style.visibility = "hidden";
+    }
+    move(img, { opacity: full ? [0, 1] : [1, 0] }, { duration: 300, easing: "ease-out", fill: "both" });
+    move(coverIcon, { opacity: [0, 1] }, { easing: "ease-in" });
+    // The new text and controls follow one after the other
+    [info, volume.parentElement, next].forEach((el, i) =>
+      move(el, { opacity: [0, 1], transform: [`translateY(${full ? 10 : -10}px)`, "none"] }, { duration: 300, delay: 100 + i * 50, easing: "ease-out" }));
+    this.shadowRoot.append(ghost);
+    move(ghost, { opacity: [1, 0] }, { duration: 160, easing: "ease-out", fill: "both" });
+    this._settle = () => {
+      this._settle = () => {};
+      for (const animation of moves) animation.cancel();
+      ghost.remove();
+      card.classList.remove("morphing");
+    };
+    const settle = this._settle;
+    Promise.all(moves.map((animation) => animation.finished)).then(settle, () => {});
+  }
+
+  _settle() {}
 
   /** Whether the chosen music plays. */
   _started({ state, attributes: { media_content_id: id, source } }) {
@@ -368,6 +475,7 @@ class NowPlayingCard extends HTMLElement {
     // A panel that disappears with its card does not report that it closes
     this._els?.dialog.close();
     this._lockPage(false);
+    this._settle();
   }
 
   /** The Sonos favorites with their pictures; other players have none. */
@@ -447,19 +555,27 @@ class NowPlayingCard extends HTMLElement {
     return { title: repeated ? show.slice(0, dash) : show, artist };
   }
 
-  async _cover({ entity_picture: picture, media_content_id: id, media_title: title }) {
+  /** The low row had no cover: a card that grows does not start with an old one. */
+  async _cover({ entity_picture: picture, media_content_id: id, media_title: title }, grows) {
+    const { img } = this._els;
     const channel = FRISKY.exec(id)?.[1];
-    if (title?.startsWith("ZPSTR_")) return;
+    if (title?.startsWith("ZPSTR_")) {
+      if (grows) {
+        img.hidden = true;
+        this._key = undefined;
+      }
+      return;
+    }
     // Stopped radio keeps the cover it had
     if (!title && channel && this._key?.startsWith(`${channel} `)) return;
     const key = picture || (channel ? `${channel} ${title}` : "");
     if (key === this._key) return;
     this._key = key;
+    if (grows) img.hidden = true;
     let url = picture && this._hass.hassUrl(picture);
     if (!url && channel) url = (await this._friskyStreams()).find((child) => child.media_content_id.endsWith(`/${channel}`))?.thumbnail;
     // Something else may have started in the meantime
     if (key !== this._key) return;
-    const { img } = this._els;
     // The old cover stays until the new one has loaded
     if (url) img.src = url;
     else {

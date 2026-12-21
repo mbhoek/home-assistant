@@ -56,8 +56,8 @@ override: input_boolean.office_override
 
 One full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
 
-- **Something is loaded, playing or paused:** the full card. Next is greyed out for radio, which has no next track.
-- **Nothing is loaded:** one row as tall as a tile, with play and the panel.
+- **Playing or paused:** the full card. Next is greyed out for radio, which has no next track.
+- **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
 
 What you can tap:
@@ -66,6 +66,8 @@ What you can tap:
 - **Playlist icon:** opens the panel with covers. It has the player's own sources, such as the Sonos favorites, and TV or line-in. What plays now has a coloured border.
 - **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the panel also has the Frisky streams, with the show that is on now. The card asks Home Assistant to play a stream by name and never handles its address.
 - **Volume:** the speaker icon shows the percentage while you move the slider or point at the icon.
+
+The card grows and shrinks with an animation, unless your device asks for reduced motion.
 
 After you choose something, the card stays as it is and says "Starting …" until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
 
