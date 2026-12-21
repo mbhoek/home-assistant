@@ -8,6 +8,22 @@ Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
 - **Long press the card or the room icon:** back to the room's defaults. Lights you changed by hand lose their manual control, so Adaptive Lighting gives the lights that are on its current colour and brightness, and in a room with an `override` helper, motion is in charge again. The room icon pulses to confirm. Needs `adaptive_lighting`.
 
+### How it works with the blueprint and Adaptive Lighting
+
+Each part has one job, so there is one source of truth for each question:
+
+| Part | Job |
+|---|---|
+| [Room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml) | Decides which layers are on (Indirect, Direct, Task). Hue buttons and the dashboard step through the light modes. In rooms with a motion sensor, motion switches the lights, unless someone pressed a button: the override helper then keeps motion out of it. |
+| [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) | Decides the colour temperature and brightness of the lights that are on, following the time of day. A light someone changes by hand becomes manually controlled, and Adaptive Lighting leaves it alone. |
+| This card | Shows and operates the room, and keeps no logic or settings of its own. The shapes show which layers are on, the badge shows whether motion switched the room on, and the colour is the lights' real colour, the same as Home Assistant's own light tiles. |
+
+The principles behind it:
+
+- **The card shows the real state.** It never invents colours or logic of its own, so what it shows always matches the lights and the other Home Assistant cards.
+- **Hand control is a temporary exception.** A button press, a tap or a manual change overrides the automation. A long press on the card undoes all of that: Adaptive Lighting and, where there is a sensor, motion are back in charge. The light mode itself stays as it is.
+- **Home Assistant conventions where they exist.** On the room tabs, the individual lights use standard tiles: tap the icon to switch, tap the rest for the details. The custom card is only there for what Home Assistant cannot show, such as layers and motion.
+
 ### Install
 
 1. Copy `room-lighting-card.js` to `/config/www/` in Home Assistant. If the `www` folder is new, restart Home Assistant.
