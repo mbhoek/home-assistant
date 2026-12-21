@@ -1,6 +1,12 @@
 """Constants for Frisky Radio."""
 
+import aiohttp
+
 DOMAIN = "frisky"
+
+API_URL = "https://api.frisky.fm/v3"
+LOGO_URL = "https://frisky.fm/images/icons/icon-192x192.png"
+TIMEOUT = aiohttp.ClientTimeout(total=5)
 
 CHANNELS = {
     "frisky": "Frisky",

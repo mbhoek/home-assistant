@@ -1,5 +1,10 @@
 """Show the Frisky channels in the media browser."""
 
+import asyncio
+from typing import Any
+
+import aiohttp
+
 from homeassistant.components.media_player import BrowseError, MediaClass, MediaType
 from homeassistant.components.media_source import (
     BrowseMediaSource,
@@ -12,8 +17,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CHANNELS, DOMAIN, stream_path
+from .const import API_URL, CHANNELS, DOMAIN, TIMEOUT, stream_path
 
 MIME_TYPE = "audio/mpeg"
 
@@ -53,6 +59,7 @@ class FriskyMediaSource(MediaSource):
         if item.identifier:
             raise BrowseError(f"Unknown Frisky folder: {item.identifier}")
 
+        playing = await self._async_playing()
         return BrowseMediaSource(
             domain=DOMAIN,
             identifier=None,
@@ -68,13 +75,51 @@ class FriskyMediaSource(MediaSource):
                     identifier=channel,
                     media_class=MediaClass.MUSIC,
                     media_content_type=MIME_TYPE,
-                    title=title,
+                    title=" · ".join(filter(None, (title, playing[channel][0]))),
                     can_play=True,
                     can_expand=False,
+                    thumbnail=playing[channel][1],
                 )
                 for channel, title in CHANNELS.items()
             ],
         )
+
+    async def _async_playing(self) -> dict[str, tuple[str | None, str | None]]:
+        """Return the show and cover that each channel plays now.
+
+        This is what the FRISKY site itself uses, without any documentation. The
+        channels must stay playable when it changes or does not answer.
+        """
+        stations = await self._async_get("stations")
+
+        async def playing(channel: str) -> tuple[str | None, str | None]:
+            try:
+                mix = stations[channel]["mix"]
+                show = str(mix["title"]).split(" - ")[0]
+                episode_id = int(mix["episode_id"]["id"])
+            except (KeyError, TypeError, ValueError):
+                return None, None
+            episode = await self._async_get(f"episodes/{episode_id}")
+            try:
+                cover = episode["album_art"]["url"]
+            except (KeyError, TypeError):
+                return show, None
+            return show, cover if str(cover).startswith("https://") else None
+
+        return dict(
+            zip(CHANNELS, await asyncio.gather(*map(playing, CHANNELS)), strict=True)
+        )
+
+    async def _async_get(self, path: str) -> Any:
+        """Return an answer of the FRISKY site, or None without one."""
+        try:
+            async with async_get_clientsession(self.hass).get(
+                f"{API_URL}/{path}", timeout=TIMEOUT
+            ) as response:
+                response.raise_for_status()
+                return await response.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            return None
 
     def _is_sonos(self, entity_id: str | None) -> bool:
         """Return whether the media is for a Sonos speaker."""

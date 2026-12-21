@@ -19,5 +19,9 @@ later, choose **Reconfigure** on the integration.
 The address contains a personal token. It is stored in Home Assistant and sent
 to FRISKY and to the player you start a channel on.
 
-The logo in `custom_components/frisky/brand` belongs to FRISKY and is only used
-to recognise the folder.
+The folder shows the show and the cover that each channel plays now. These come
+from the service behind frisky.fm, without the token. That service is not
+documented: when it changes, the covers disappear and the channels keep working.
+
+The covers and the logo belong to FRISKY and are not in this repository. Your
+own Home Assistant gets them from FRISKY, for personal use.
