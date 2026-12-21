@@ -13,6 +13,55 @@ const LAYERS = [
 ];
 const MOTION_ICON = "mdi:motion-sensor";
 
+// Display colours for white light by colour temperature, from warm orange to
+// cool blue, like the Adaptive Lighting colour charts. Physically correct
+// conversions make everything above about 4500 K look plain white.
+const KELVIN_SCALE = [
+  [2000, [255, 138, 18]],
+  [2700, [255, 167, 87]],
+  [3500, [255, 196, 137]],
+  [4300, [255, 222, 186]],
+  [5000, [215, 228, 255]],
+  [5700, [195, 216, 255]],
+  [6500, [160, 195, 255]],
+];
+
+const kelvinColor = (kelvin) => {
+  const k = Math.min(Math.max(kelvin, KELVIN_SCALE[0][0]), KELVIN_SCALE.at(-1)[0]);
+  const i = Math.max(1, KELVIN_SCALE.findIndex(([at]) => at >= k));
+  const [[k0, c0], [k1, c1]] = [KELVIN_SCALE[i - 1], KELVIN_SCALE[i]];
+  const t = (k - k0) / (k1 - k0);
+  return c0.map((v, n) => v + (c1[n] - v) * t);
+};
+
+// Raises the saturation of an almost white colour, keeping its hue, so it
+// does not turn grey like an off room.
+const atLeastSaturation = (rgb, minimum) => {
+  const max = Math.max(...rgb), min = Math.min(...rgb);
+  if (max === 0 || max === min || (max - min) / max >= minimum) return rgb;
+  const newMin = max * (1 - minimum);
+  return rgb.map((v) => max - (max - v) * (max - newMin) / (max - min));
+};
+
+const toHsl = (rgb) => {
+  const [r, g, b] = rgb.map((v) => v / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+};
+
+const fromHsl = (h, s, l) => {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => {
+    const k = (n + h / 30) % 12;
+    return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return [f(0), f(8), f(4)];
+};
+
 const toList = (value) => (value == null ? [] : [].concat(value));
 
 const STYLE = `
@@ -144,14 +193,22 @@ class RoomLightingCard extends HTMLElement {
     const manual = toList(al?.attributes.manual_control);
     if (al?.state === "on" && al.attributes.rgb_color
         && !onLights.some((id) => manual.includes(id))) {
-      return { rgb: al.attributes.rgb_color, brightness: (al.attributes.brightness_pct ?? 100) * 2.55 };
+      return {
+        rgb: al.attributes.rgb_color,
+        kelvin: al.attributes.color_temp_kelvin,
+        brightness: (al.attributes.brightness_pct ?? 100) * 2.55,
+      };
     }
     const attrs = onLights.map((id) => this._hass.states[id].attributes);
+    const kelvins = attrs.filter((a) => a.color_mode === "color_temp" && a.color_temp_kelvin)
+      .map((a) => a.color_temp_kelvin);
     const rgbs = attrs.map((a) => a.rgb_color).filter(Boolean);
     const levels = attrs.map((a) => a.brightness).filter((b) => b != null);
     const avg = (values) => values.reduce((sum, v) => sum + v, 0) / values.length;
     return {
       rgb: rgbs.length ? [0, 1, 2].map((i) => Math.round(avg(rgbs.map((c) => c[i])))) : null,
+      // Only when all lights that are on show white light.
+      kelvin: kelvins.length && kelvins.length === attrs.length ? avg(kelvins) : null,
       brightness: levels.length ? avg(levels) : null,
     };
   }
@@ -166,14 +223,15 @@ class RoomLightingCard extends HTMLElement {
 
   // The colour the card shows for the lights: their colour, dimmed with their
   // brightness the way Home Assistant's light tiles do (never below about
-  // half). Almost white light has no hue to show, and would turn grey like an
-  // off room, so it gets the theme's light-on colour instead. If that leaves too little contrast with the card background, such
+  // half). White light shows on the colour temperature scale above; almost
+  // white coloured light gets a little more saturation. If that leaves too little contrast with the card background, such
   // as pale light on a light theme, it moves the colour towards black (light
   // theme) or white (dark theme) until icons stand out at 3:1.
   _displayColor(look) {
-    const saturation = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) || 1);
-    const themed = () => this._resolve("var(--state-light-active-color, #ffc107)");
-    const base = look.rgb && saturation(look.rgb) >= 0.2 ? look.rgb : themed();
+    let base = null;
+    if (look.kelvin) base = atLeastSaturation(kelvinColor(look.kelvin), 0.15);
+    else if (look.rgb && Math.max(...look.rgb) !== Math.min(...look.rgb)) base = atLeastSaturation(look.rgb, 0.25);
+    else base = this._resolve("var(--state-light-active-color, #ffc107)");
     if (!base) return "";
     const factor = look.brightness != null ? (look.brightness + 245) / 500 : 1;
     let color = base.slice(0, 3).map((v) => v * factor);
@@ -191,10 +249,13 @@ class RoomLightingCard extends HTMLElement {
         const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
         return (hi + 0.05) / (lo + 0.05);
       };
-      const target = lum(bg) > 0.18 ? 0 : 255;
-      const start = color;
-      for (let t = 0.05; contrast(color, bg) < 3 && t <= 1; t += 0.05) {
-        color = start.map((v) => v + (target - v) * t);
+      // Change only the lightness, keeping hue and (up to a point) saturation,
+      // so pale colours become clear ones and not grey ones.
+      const [h, sat, light] = toHsl(color);
+      const darker = lum(bg) > 0.18;
+      const keep = Math.min(sat, 0.6);
+      for (let l = light; contrast(color, bg) < 3 && l >= 0 && l <= 1; l += darker ? -0.02 : 0.02) {
+        color = fromHsl(h, keep, l);
       }
     }
     return `rgb(${color.map(Math.round).join(",")})`;
