@@ -1,8 +1,8 @@
 /*
  * Room lighting card: companion to the room_lighting blueprint.
  * Shows which light layers are on, coloured like the lights. Tap the card for
- * the next light mode, or the power button to switch the room off. See
- * cards/README.md.
+ * the next light mode; tap the room icon to switch the room off (or, when it
+ * is off, on). See cards/README.md.
  */
 const LAYERS = [
   ["indirect", "Indirect", "mdi:led-strip-variant"],
@@ -29,22 +29,20 @@ const STYLE = `
   button:disabled { cursor: default; }
   .next {
     flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center;
-    gap: 10px; padding: 0 10px; text-align: start; border-radius: inherit;
+    padding: 0 10px 0 6px; text-align: start;
   }
-  .next:active:not(:disabled) { background: rgba(127, 127, 127, 0.12); }
-  .icon, .off {
-    position: relative; flex: none; display: grid; place-items: center;
+  .next:active:not(:disabled), .toggle:active:not(:disabled) { background: rgba(127, 127, 127, 0.12); }
+  /* 44px tap target around the 36px room icon. */
+  .toggle { flex: none; padding: 4px; margin-inline-start: 6px; border-radius: 50%; }
+  .icon {
+    position: relative; display: grid; place-items: center; width: 36px; height: 36px;
     border-radius: 50%; color: var(--room-color);
   }
-  .icon { width: 36px; height: 36px; }
-  ha-card.on .icon, ha-card.on .off:not(:disabled) { filter: var(--light-brightness, none); }
-  .off { width: 44px; height: 44px; margin-inline-end: 8px; }
-  .icon::before, .off::before {
+  ha-card.on .icon { filter: var(--light-brightness, none); }
+  .icon::before {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
     background: currentColor; opacity: 0.2;
   }
-  .off:active:not(:disabled)::before { opacity: 0.4; }
-  .off:disabled { opacity: 0.4; }
   ha-icon { position: relative; --mdc-icon-size: 24px; }
   .text { min-width: 0; display: flex; flex-direction: column; }
   .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -75,26 +73,26 @@ class RoomLightingCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
+        <button class="toggle" type="button"><span class="icon"><ha-icon></ha-icon></span></button>
         <button class="next" type="button">
-          <span class="icon"><ha-icon></ha-icon></span>
           <span class="text"><span class="name"></span><span class="state"></span></span>
         </button>
-        <button class="off" type="button"><ha-icon icon="mdi:power"></ha-icon></button>
       </ha-card>`;
     const find = (selector) => this.shadowRoot.querySelector(selector);
     this._card = find("ha-card");
     this._next = find(".next");
-    this._off = find(".off");
+    this._toggle = find(".toggle");
     this._state = find(".state");
-    const name = this._config.name || "Lights";
-    find(".name").textContent = name;
+    this._name = this._config.name || "Lights";
+    find(".name").textContent = this._name;
     find(".icon ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
-    this._off.setAttribute("aria-label", `${name}: off`);
     this._next.addEventListener("click", () =>
       this._call("input_button", "press", this._config.button));
-    this._off.addEventListener("click", () => {
+    // Room on: switch it off. Room off: first light mode, like tapping the card.
+    this._toggle.addEventListener("click", () => {
       const lights = this._lightsOn();
       if (lights.length) this._call("light", "turn_off", lights);
+      else this._call("input_button", "press", this._config.button);
     });
   }
 
@@ -172,7 +170,8 @@ class RoomLightingCard extends HTMLElement {
     this._card.style.setProperty("--light-brightness",
       look.brightness != null ? `brightness(${(look.brightness + 245) / 5}%)` : "");
     this._next.disabled = !available(this._config.button);
-    this._off.disabled = !on;
+    this._toggle.disabled = !on && this._next.disabled;
+    this._toggle.setAttribute("aria-label", `${this._name}: ${on ? "off" : "on"}`);
   }
 
   getCardSize() {
@@ -190,6 +189,6 @@ if (!customElements.get("room-lighting-card")) {
   window.customCards.push({
     type: "room-lighting-card",
     name: "Room lighting",
-    description: "Light mode of a room, with next mode and off.",
+    description: "Light mode of a room: tap for the next mode, tap the icon for on or off.",
   });
 }

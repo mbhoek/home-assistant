@@ -2,10 +2,10 @@
 
 ## Room lighting card (`room-lighting-card.js`)
 
-Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with an icon per layer: a light strip for Indirect, a ceiling light for Direct and a desk lamp for Task. Lit icons are on, dimmed ones are off. While the room is on, its icons and power button take the colour and brightness of the lights.
+Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with an icon per layer: a light strip for Indirect, a ceiling light for Direct and a desk lamp for Task. Lit icons are on, dimmed ones are off. While the room is on, its icons take the colour and brightness of the lights.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
-- **Tap the power button:** room off.
+- **Tap the room icon:** room off. When the room is off, it starts the first light mode instead, like tapping the card.
 
 ### Install
 
