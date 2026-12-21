@@ -11,7 +11,7 @@ const LAYERS = [
   ["direct", "Direct", "dot"],
   ["task", "Task", "square"],
 ];
-const MOTION_ICON = "mdi:motion";
+const MOTION_ICON = "mdi:radar";
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
