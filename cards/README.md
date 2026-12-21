@@ -16,7 +16,7 @@ Each part has one job, so there is one source of truth for each question:
 | Part | Job |
 |---|---|
 | [Room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml) | Decides which layers are on (Indirect, Direct, Task). Hue buttons and the dashboard step through the light modes. In rooms with a motion sensor, motion switches the lights, unless someone pressed a button: the override helper then keeps motion out of it. |
-| [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) | Decides the colour temperature and brightness of the lights that are on, following the time of day. A light someone changes by hand becomes manually controlled, and Adaptive Lighting leaves it alone. |
+| [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) | Decides the colour temperature and brightness of the Indirect and Direct lights that are on, following the time of day. Task lights are never part of it: they always keep their own setting. A light someone changes by hand becomes manually controlled, and Adaptive Lighting leaves it alone. |
 | This card | Shows and operates the room, and keeps no logic or settings of its own. The shapes show which layers are on, the badge shows whether motion switched the room on, and the colour is the lights' real colour, the same as Home Assistant's own light tiles. |
 
 The principles behind it:
