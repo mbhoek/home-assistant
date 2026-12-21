@@ -5,7 +5,7 @@
 Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with an icon per layer: a light strip for Indirect, a ceiling light for Direct and a desk lamp for Task. Lit icons are on, dimmed ones are off. While the room is on, its icons take the colour and brightness of the lights.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
-- **Tap the room icon:** room off. When the room is off, it starts the first light mode instead, like tapping the card.
+- **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
 
 ### Install
 

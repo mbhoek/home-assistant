@@ -1,8 +1,8 @@
 /*
  * Room lighting card: companion to the room_lighting blueprint.
  * Shows which light layers are on, coloured like the lights. Tap the card for
- * the next light mode; tap the room icon to switch the room off (or, when it
- * is off, on). See cards/README.md.
+ * the next light mode; tap the room icon to switch the room off, or, when it
+ * is off, all its lights on. See cards/README.md.
  */
 const LAYERS = [
   ["indirect", "Indirect", "mdi:led-strip-variant"],
@@ -88,11 +88,16 @@ class RoomLightingCard extends HTMLElement {
     find(".icon ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
     this._next.addEventListener("click", () =>
       this._call("input_button", "press", this._config.button));
-    // Room on: switch it off. Room off: first light mode, like tapping the card.
+    // Room on: switch it off. Room off: all layers on, and, like a button press
+    // in the blueprint, the override helper on so motion leaves the room alone.
     this._toggle.addEventListener("click", () => {
       const lights = this._lightsOn();
-      if (lights.length) this._call("light", "turn_off", lights);
-      else this._call("input_button", "press", this._config.button);
+      if (lights.length) {
+        this._call("light", "turn_off", lights);
+        return;
+      }
+      this._call("light", "turn_on", [...new Set(this._layers.flatMap((layer) => layer.lights))]);
+      if (this._config.override) this._call("input_boolean", "turn_on", this._config.override, false);
     });
   }
 
@@ -105,8 +110,8 @@ class RoomLightingCard extends HTMLElement {
     return [...new Set(lights)].filter((id) => this._isOn(id));
   }
 
-  _call(domain, service, entityId) {
-    this.dispatchEvent(new CustomEvent("haptic", { detail: "light", bubbles: true, composed: true }));
+  _call(domain, service, entityId, haptic = true) {
+    if (haptic) this.dispatchEvent(new CustomEvent("haptic", { detail: "light", bubbles: true, composed: true }));
     this._hass.callService(domain, service, {}, { entity_id: entityId });
   }
 
@@ -170,7 +175,7 @@ class RoomLightingCard extends HTMLElement {
     this._card.style.setProperty("--light-brightness",
       look.brightness != null ? `brightness(${(look.brightness + 245) / 5}%)` : "");
     this._next.disabled = !available(this._config.button);
-    this._toggle.disabled = !on && this._next.disabled;
+    this._toggle.disabled = unavailable;
     this._toggle.setAttribute("aria-label", `${this._name}: ${on ? "off" : "on"}`);
   }
 
