@@ -142,6 +142,10 @@ class RoomLightingCard extends HTMLElement {
     if (!this._layers.some((layer) => layer.lights.some(available))) text = "Unavailable";
     else if (on && this._layers.length > 2 && layersOn.length === this._layers.length) text = "All";
     else if (on) text = layersOn.map((layer) => layer.label).join(" + ");
+    // Buttons and the dashboard switch the override helper on; motion does not.
+    // So a room that is on while the override is off was switched on by motion.
+    const override = this._config.override && this._hass.states[this._config.override];
+    if (on && override?.state === "off") text += " · Motion";
 
     this._card.classList.toggle("on", on);
     const look = on ? this._lightLook(this._lightsOn()) : {};

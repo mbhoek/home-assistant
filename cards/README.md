@@ -22,6 +22,7 @@ indirect: light.office_indirect_lights
 direct: light.office_direct_lights
 task: light.office_desk_lamp
 adaptive_lighting: switch.adaptive_lighting_office
+override: input_boolean.office_override
 ```
 
 | Option | Value |
@@ -29,5 +30,6 @@ adaptive_lighting: switch.adaptive_lighting_office
 | `button` | The `input_button` helper set as **Dashboard buttons** in the room's automation (required) |
 | `indirect`, `direct`, `task` | The same lights as in the automation: one entity or a list. At least one layer is required |
 | `adaptive_lighting` | The room's main Adaptive Lighting switch (optional). The card then shows the colour and brightness Adaptive Lighting sets, unless a light is under manual control. Without it, the card uses the lights' own colour and brightness |
+| `override` | The room's manual override helper, for rooms with a motion sensor (optional). The card then adds *Motion* to the state while the lights are on because of motion, for example *Indirect · Motion* |
 | `name` | Defaults to *Lights* |
 | `icon` | Defaults to `mdi:lightbulb-group` |
