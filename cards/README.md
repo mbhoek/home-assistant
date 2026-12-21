@@ -123,3 +123,26 @@ tap_action:
 ```
 
 Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back, or let the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml) do that. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are unless you use that blueprint.
+
+## Energy today card (`energy-today-card.js`)
+
+What you used today, with something to compare it to. It is as large as Home Assistant's own sensor card with a graph, so the two fit next to each other.
+
+- **Comparison:** today against the average of the past seven days at the same time of day, such as "20% more than usual". Within 10% it says "About as usual". It stays empty just after midnight, and until there are three days to compare with.
+- **Bars:** the past seven days and today, with today in the accent colour. Point at a bar for its day and amount.
+- **Tap:** the details of the sensor.
+
+The card reads Home Assistant's long-term statistics and needs no extra sensors or helpers. It updates every five minutes.
+
+Install it the same way as the other cards, with `energy-today-card.js` as the file name.
+
+```yaml
+type: custom:energy-today-card
+entity: sensor.electricity_total
+```
+
+| Option | Value |
+|---|---|
+| `entity` | An energy sensor that only counts up, such as the total of a smart meter (required) |
+| `name` | Defaults to *Used today* |
+| `icon` | Defaults to `mdi:lightning-bolt` |
