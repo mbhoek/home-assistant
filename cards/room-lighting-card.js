@@ -136,16 +136,14 @@ class RoomLightingCard extends HTMLElement {
     this._hass.callService(domain, service, {}, { entity_id: entityId });
   }
 
-  // Colour and brightness of the lights that are on, averaged. Adaptive
+  // Colour of the lights that are on, averaged. Adaptive
   // Lighting sets them, so the lights themselves show its current colour.
   _lightLook(onLights) {
     const attrs = onLights.map((id) => this._hass.states[id].attributes);
     const rgbs = attrs.map((a) => a.rgb_color).filter(Boolean);
-    const levels = attrs.map((a) => a.brightness).filter((b) => b != null);
     const avg = (values) => values.reduce((sum, v) => sum + v, 0) / values.length;
     return {
       rgb: rgbs.length ? [0, 1, 2].map((i) => avg(rgbs.map((c) => c[i]))) : null,
-      brightness: levels.length ? avg(levels) : null,
     };
   }
 
@@ -158,13 +156,28 @@ class RoomLightingCard extends HTMLElement {
   }
 
   // The colour the card shows for the lights, the same as Home Assistant's
-  // own light tiles: the lights' colour, or the theme's light colour when
-  // they have none, dimmed with their brightness (never below about half).
+  // own light tiles: the lights' colour, with pale colours made stronger
+  // (white turns light grey), or the theme's light colour when they have none.
   _displayColor(look) {
-    const base = look.rgb ?? this._resolve("var(--state-light-active-color, #ffc107)");
-    if (!base) return "";
-    const factor = look.brightness != null ? (look.brightness + 245) / 500 : 1;
-    return `rgb(${base.slice(0, 3).map((v) => Math.round(v * factor)).join(",")})`;
+    if (!look.rgb) {
+      const theme = this._resolve("var(--state-light-active-color, #ffc107)");
+      return theme ? `rgb(${theme.slice(0, 3).join(",")})` : "";
+    }
+    const [r, g, b] = look.rgb;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+    let sat = max ? d / max : 0, val = max;
+    if (sat < 0.4) {
+      if (sat < 0.1) val = 225;
+      else sat = 0.4;
+    }
+    const f = (n) => {
+      const k = (n + h / 60) % 6;
+      return val - val * sat * Math.max(0, Math.min(k, 4 - k, 1));
+    };
+    return `rgb(${[f(5), f(3), f(1)].map(Math.round).join(",")})`;
   }
 
   _update() {

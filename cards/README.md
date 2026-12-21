@@ -2,7 +2,7 @@
 
 ## Room lighting card (`room-lighting-card.js`)
 
-Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with a shape per layer: a ring for Indirect, a dot for Direct and a square for Task. Lit shapes are on, faint ones are off. While the room is on, its icon and shapes take the colour and brightness of the lights that are on, the same way Home Assistant's own light tiles do. With Adaptive Lighting, that is the colour it currently sets.
+Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting-automationroom_lightingroom_lightingyaml). One card per room that shows which light layers are on, with a shape per layer: a ring for Indirect, a dot for Direct and a square for Task. Lit shapes are on, faint ones are off. While the room is on, its icon and shapes take the colour of the lights that are on, the same way Home Assistant's own light tiles do. With Adaptive Lighting, that is the colour it currently sets.
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
