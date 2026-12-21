@@ -48,4 +48,5 @@ override: input_boolean.office_override
 | `override` | The room's manual override helper, for rooms with a motion sensor (optional). The card then shows a small motion badge on the room icon while the lights are on because of motion |
 | `adaptive_lighting` | The room's main Adaptive Lighting switch (optional). Needed for the long press |
 | `name` | Defaults to *Lights* |
-| `icon` | Defaults to `mdi:lightbulb-group` |
+| `icon` | Defaults to `mdi:lightbulb-group`, and `mdi:lightbulb-group-off` while the room is off |
+| `icon_off` | Icon while the room is off, for a custom `icon` (optional). Without it, a custom icon stays the same |

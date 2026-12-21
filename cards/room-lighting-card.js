@@ -121,7 +121,7 @@ class RoomLightingCard extends HTMLElement {
     this._probe = find(".probe");
     this._name = this._config.name || "Lights";
     find(".name").textContent = this._name;
-    find(".icon > ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
+    this._roomIcon = find(".icon > ha-icon");
     // A long press anywhere hands the room back to Adaptive Lighting.
     this._holdToReset(this._next);
     this._holdToReset(this._toggle);
@@ -282,6 +282,12 @@ class RoomLightingCard extends HTMLElement {
     this._state.setAttribute("aria-label", text);
     this._state.title = text;
 
+    // Like Home Assistant's own light icons: crossed out while the room is off.
+    // A custom icon stays the same unless an off icon is set too.
+    const icon = this._config.icon
+      ? (on ? this._config.icon : this._config.icon_off || this._config.icon)
+      : (on ? "mdi:lightbulb-group" : "mdi:lightbulb-group-off");
+    if (this._roomIcon.getAttribute("icon") !== icon) this._roomIcon.setAttribute("icon", icon);
     this._card.classList.toggle("on", on);
     this._card.classList.toggle("motion", byMotion);
     const look = on ? this._lightLook(this._lightsOn()) : {};
