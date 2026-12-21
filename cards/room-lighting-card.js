@@ -2,7 +2,8 @@
  * Room lighting card: companion to the room_lighting blueprint.
  * Shows which light layers are on, coloured like the lights. Tap the card for
  * the next light mode; tap the room icon to switch the room off, or, when it
- * is off, all its lights on. See cards/README.md.
+ * is off, all its lights on. Long press to hand the room back to Adaptive
+ * Lighting. See cards/README.md.
  */
 // Each layer has its own shape: a ring for indirect (bounced) light, a dot for
 // direct light and a square for task light.
@@ -12,6 +13,7 @@ const LAYERS = [
   ["task", "Task", "square"],
 ];
 const MOTION_ICON = "mdi:motion-sensor";
+const HOLD_MS = 500;
 
 const toList = (value) => (value == null ? [] : [].concat(value));
 
@@ -26,6 +28,7 @@ const STYLE = `
   button {
     font: inherit; color: inherit; background: none; border: 0; margin: 0;
     cursor: pointer; -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none; user-select: none; touch-action: manipulation;
   }
   button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
   button:disabled { cursor: default; }
@@ -107,6 +110,9 @@ class RoomLightingCard extends HTMLElement {
     this._name = this._config.name || "Lights";
     find(".name").textContent = this._name;
     find(".icon > ha-icon").setAttribute("icon", this._config.icon || "mdi:lightbulb-group");
+    // A long press anywhere hands the room back to Adaptive Lighting.
+    this._holdToReset(this._next);
+    this._holdToReset(this._toggle);
     this._next.addEventListener("click", () =>
       this._call("input_button", "press", this._config.button));
     // Room on: switch it off. Room off: all layers on, and, like a button press
@@ -120,6 +126,37 @@ class RoomLightingCard extends HTMLElement {
       this._call("light", "turn_on", [...new Set(this._layers.flatMap((layer) => layer.lights))]);
       if (this._config.override) this._call("input_boolean", "turn_on", this._config.override, false);
     });
+  }
+
+  // Calls reset after a press of HOLD_MS, and then ignores the click that
+  // follows it. Only with an Adaptive Lighting switch set.
+  _holdToReset(button) {
+    let timer = null;
+    let held = false;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    button.addEventListener("pointerdown", () => {
+      held = false;
+      if (!this._config.adaptive_lighting || button.disabled) return;
+      timer = setTimeout(() => { held = true; timer = null; this._reset(); }, HOLD_MS);
+    });
+    for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, cancel);
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      if (!held) return;
+      held = false;
+      event.stopImmediatePropagation();
+    }, true);
+  }
+
+  // Adaptive Lighting takes back all the room's lights it manages: no more
+  // manual control, and the lights that are on get its current colour and
+  // brightness. Lights that are off stay off.
+  _reset() {
+    const entityId = this._config.adaptive_lighting;
+    this.dispatchEvent(new CustomEvent("haptic", { detail: "success", bubbles: true, composed: true }));
+    this._hass.callService("adaptive_lighting", "set_manual_control", { entity_id: entityId, manual_control: false })
+      .then(() => this._hass.callService("adaptive_lighting", "apply",
+        { entity_id: entityId, adapt_brightness: true, adapt_color: true, turn_on_lights: false, transition: 1 }));
   }
 
   _isOn(entityId) {

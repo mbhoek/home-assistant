@@ -6,6 +6,7 @@ Companion to the [room lighting blueprint](../blueprints/README.md#room-lighting
 
 - **Tap the card:** next light mode, the same as a short press on the Hue button.
 - **Tap the room icon:** room off. When the room is off, all its lights go on instead. In a room with an `override` helper, that also switches the helper on, like a button press does, so motion leaves the lights alone.
+- **Long press the card or the room icon:** hands the room back to Adaptive Lighting. Lights you changed by hand lose their manual control, and the lights that are on get Adaptive Lighting's current colour and brightness. Needs `adaptive_lighting`.
 
 ### Install
 
@@ -29,5 +30,6 @@ override: input_boolean.office_override
 | `button` | The `input_button` helper set as **Dashboard buttons** in the room's automation (required) |
 | `indirect`, `direct`, `task` | The same lights as in the automation: one entity or a list. At least one layer is required |
 | `override` | The room's manual override helper, for rooms with a motion sensor (optional). The card then shows a small motion badge on the room icon while the lights are on because of motion |
+| `adaptive_lighting` | The room's main Adaptive Lighting switch (optional). Needed for the long press |
 | `name` | Defaults to *Lights* |
 | `icon` | Defaults to `mdi:lightbulb-group` |
