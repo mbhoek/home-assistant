@@ -65,6 +65,17 @@ blueprint:
               max: 60
               step: 1
               unit_of_measurement: min
+        guest_mode_helper:
+          name: Guest Mode helper (optional)
+          description: >
+            Toggle helper (input_boolean). While it is on, the in-bed sensor does
+            not turn Night Mode on. Selecting Sleep yourself still works.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+              multiple: false
     wake_section:
       name: Wake conditions
       icon: mdi:weather-sunset-up
@@ -125,15 +136,17 @@ trigger_variables:
   house_mode_entity: !input house_mode_helper
   sleep_option: !input sleep_option
   bed_entity: !input in_bed_sensor
+  guest_entity: !input guest_mode_helper
 
 triggers:
-  - trigger: state
+  # In bed for the bedtime delay, continuously, without Guest Mode. Getting out
+  # of bed cancels it. Event-driven sensors (e.g. Withings) sit at unknown after
+  # a restart; unknown -> on counts too.
+  - trigger: template
     id: in_bed
-    entity_id: !input in_bed_sensor
-    # In bed for the bedtime delay, continuously. Getting out of bed cancels it.
-    # No `from:` — event-driven sensors (e.g. Withings) sit at unknown or
-    # unavailable after a restart, and unknown -> on must still count.
-    to: "on"
+    value_template: >
+      {{ is_state(bed_entity, 'on')
+         and not (guest_entity is string and is_state(guest_entity, 'on')) }}
     for:
       minutes: !input bedtime_delay
   - trigger: state

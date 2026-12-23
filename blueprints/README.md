@@ -95,7 +95,7 @@ Setup:
 
 ### Night Mode (`automation/house_modes/night_mode.yaml`)
 
-House Mode is a dropdown helper (`input_select`) and the single source of truth for the state of the house, for example with the options Home, Sleep, Away and Vacation. Night Mode is on while House Mode is **Sleep**. The in-bed sensor selects Sleep once you have been in bed for the **bedtime delay** (default 5 minutes, 0-60), but only from **Home**, so it never overrides a mode such as Away. Getting out of bed cancels the delay and getting back in restarts it. Selecting Sleep yourself does not wait. When the bed sensor goes `off`:
+House Mode is a dropdown helper (`input_select`) and the single source of truth for the state of the house, for example with the options Home, Sleep, Away and Vacation. Night Mode is on while House Mode is **Sleep**. The in-bed sensor selects Sleep once you have been in bed for the **bedtime delay** (default 5 minutes, 0-60), but only from **Home**, so it never overrides a mode such as Away. Getting out of bed cancels the delay and getting back in restarts it. Selecting Sleep yourself does not wait. With the optional **Guest Mode helper** (an `input_boolean`) turned on, the in-bed sensor does not select Sleep, so nothing that follows Sleep runs while someone stays over. When the bed sensor goes `off`:
 
 - **Button already pressed:** if a room-lighting button turned an off room on since you last got into bed, Night Mode ends immediately. Getting back into bed re-arms this, so an earlier press (for example a night-time toilet trip) does not trigger the morning exit.
 - **Wake window:** otherwise a wake window starts (default 10 minutes, 1-30). A button press during it ends Night Mode, and so does the window running out.
