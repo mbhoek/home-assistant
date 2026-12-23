@@ -95,14 +95,14 @@ Setup:
 
 ### Night Mode (`automation/house_modes/night_mode.yaml`)
 
-House Mode is a dropdown helper (`input_select`) and the single source of truth for the state of the house, for example with the options Home, Sleep, Away and Vacation. Night Mode is on while House Mode is **Sleep**. The in-bed sensor selects Sleep, but only from **Home**, so it never overrides a mode such as Away. When the bed sensor goes `off`:
+House Mode is a dropdown helper (`input_select`) and the single source of truth for the state of the house, for example with the options Home, Sleep, Away and Vacation. Night Mode is on while House Mode is **Sleep**. The in-bed sensor selects Sleep once you have been in bed for the **bedtime delay** (default 5 minutes, 0-60), but only from **Home**, so it never overrides a mode such as Away. Getting out of bed cancels the delay and getting back in restarts it. Selecting Sleep yourself does not wait. When the bed sensor goes `off`:
 
 - **Button already pressed:** if a room-lighting button turned an off room on since you last got into bed, Night Mode ends immediately. Getting back into bed re-arms this, so an earlier press (for example a night-time toilet trip) does not trigger the morning exit.
 - **Wake window:** otherwise a wake window starts (default 10 minutes, 1-30). A button press during it ends Night Mode, and so does the window running out.
 - **Cancel:** if the sensor goes back to `on` during the window, the window is cancelled and Night Mode stays on.
 - **Manual on:** selecting Sleep yourself while the sensor already reads `off` starts the wake window then.
 
-When House Mode becomes Sleep, the automation enables the selected Adaptive Lighting sleep-mode switches. Once you have then been in bed for the **bedtime delay** (default 15 minutes, 1-60), it turns off the selected lights, including lights in rooms without a bed sensor. Getting out of bed cancels the delay and getting back in restarts it. Lights switched on during the delay are turned off at its end, so leave the bedroom lights out of the list if you want to keep them. When House Mode leaves Sleep, for any other option, it disables the sleep-mode switches. When Night Mode ends by itself it returns to Home. Lights are not automatically restored.
+When House Mode becomes Sleep, the automation enables the selected Adaptive Lighting sleep-mode switches and turns off the selected lights, including lights in rooms without a bed sensor. Leave the bedroom lights out of the list if you want to keep them. If you get up during the night, the lights are turned off again once you have been back in bed for the bedtime delay. When House Mode leaves Sleep, for any other option, it disables the sleep-mode switches. When Night Mode ends by itself it returns to Home. Lights are not automatically restored.
 
 Setup:
 
@@ -119,7 +119,7 @@ Leave the timestamp helper unselected to end Night Mode only through the wake wi
 
 The **Exit buttons** and **Exit press event types** inputs have been removed. If an existing automation still sets `exit_buttons`, remove it from the automation's YAML. After updating **both** blueprints, reload automations and select the shared timestamp helper in the affected automations.
 
-**Upgrading:** the **Night Mode helper** input (`night_mode_helper`, an `input_boolean`) has been replaced by **House Mode helper** (`house_mode_helper`, an `input_select`). Create the dropdown helper and select it in the automation. Point anything else that used the old helper at House Mode: turning on becomes changing to `Sleep`, and turning off becomes changing from `Sleep`.
+**Upgrading:** the **Night Mode helper** input (`night_mode_helper`, an `input_boolean`) has been replaced by **House Mode helper** (`house_mode_helper`, an `input_select`). Create the dropdown helper and select it in the automation. Point anything else that used the old helper at House Mode: turning on becomes changing to `Sleep`, and turning off becomes changing from `Sleep`. **Bedtime delay before lights go off** (`bedtime_lights_off_delay`) has been replaced by **Bedtime delay** (`bedtime_delay`), which now delays Sleep itself, so that everything that follows Sleep happens at the same moment.
 
 Exiting Night Mode does not block future bed-sensor activation: a later off-to-on transition of the in-bed sensor can enter Night Mode again.
 

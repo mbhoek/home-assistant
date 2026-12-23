@@ -3,9 +3,9 @@ blueprint:
   description: >
     Switches a House Mode dropdown helper (input_select) between its Home and
     Sleep options. Night Mode is on while the helper is set to Sleep. An in-bed
-    sensor turns it on, but only from Home, so it never overrides another mode
-    such as Away. When the sensor goes off, Night Mode ends immediately if a
-    room-lighting button turned an off room on since you last got into bed.
+    sensor turns it on once you have been in bed for the bedtime delay, but only
+    from Home, so it never overrides another mode such as Away. When the sensor
+    goes off, Night Mode ends immediately if a room-lighting button turned an off room on since you last got into bed.
     Otherwise a wake window starts: a button press during it ends Night Mode,
     and so does the window running out. Getting back into bed during the
     window cancels it. A shared date-and-time helper records the light press.
@@ -13,9 +13,9 @@ blueprint:
 
 
     When Night Mode turns on, the selected Adaptive Lighting sleep-mode
-    switches are enabled. Once you have then been in bed for the bedtime delay,
-    the selected lights are turned off; getting out of bed cancels the delay.
-    When Night Mode turns off, the sleep-mode switches are disabled.
+    switches are enabled and the selected lights are turned off. The lights are
+    turned off again when you go back to bed during the night, after the same
+    delay. When Night Mode turns off, the sleep-mode switches are disabled.
   domain: automation
   homeassistant:
     min_version: 2024.10.0
@@ -46,12 +46,25 @@ blueprint:
             text:
         in_bed_sensor:
           name: In-bed sensor
-          description: Turns Night Mode on when it changes to on while the house is in the Home option. Changing to off starts the wake window.
+          description: Turns Night Mode on when it has been on for the bedtime delay while the house is in the Home option. Changing to off starts the wake window.
           selector:
             entity:
               filter:
                 - domain: binary_sensor
               multiple: false
+        bedtime_delay:
+          name: Bedtime delay
+          description: >
+            How long you must be in bed before Night Mode turns on. Getting out of
+            bed cancels it; getting back in restarts it. Selecting Sleep yourself
+            does not wait.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 1
+              unit_of_measurement: min
     wake_section:
       name: Wake conditions
       icon: mdi:weather-sunset-up
@@ -97,26 +110,13 @@ blueprint:
               multiple: true
         lights_to_turn_off:
           name: Lights to turn off
-          description: Select the household lights to switch off once the bedtime delay has passed.
+          description: Select the household lights to switch off when Night Mode turns on.
           default: []
           selector:
             entity:
               filter:
                 - domain: light
               multiple: true
-        bedtime_lights_off_delay:
-          name: Bedtime delay before lights go off
-          description: >
-            How long you must be in bed, with Night Mode on, before the selected
-            lights are turned off. Getting out of bed cancels it; getting back
-            in restarts it.
-          default: 15
-          selector:
-            number:
-              min: 1
-              max: 60
-              step: 1
-              unit_of_measurement: min
 
 mode: queued
 
@@ -130,9 +130,12 @@ triggers:
   - trigger: state
     id: in_bed
     entity_id: !input in_bed_sensor
+    # In bed for the bedtime delay, continuously. Getting out of bed cancels it.
     # No `from:` — event-driven sensors (e.g. Withings) sit at unknown or
     # unavailable after a restart, and unknown -> on must still count.
     to: "on"
+    for:
+      minutes: !input bedtime_delay
   - trigger: state
     id: out_of_bed
     entity_id: !input in_bed_sensor
@@ -145,13 +148,6 @@ triggers:
     value_template: "{{ is_state(bed_entity, 'off') and is_state(house_mode_entity, sleep_option) }}"
     for:
       minutes: !input wake_window
-  # Bedtime delay: in bed while Night Mode is on, continuously. Resets when
-  # the sensor goes off (or Night Mode ends) and restarts when back in bed.
-  - trigger: template
-    id: bedtime_lights_off
-    value_template: "{{ is_state(bed_entity, 'on') and is_state(house_mode_entity, sleep_option) }}"
-    for:
-      minutes: !input bedtime_lights_off_delay
   - trigger: state
     id: manual_light_on
     entity_id: !input manual_light_on_helper
@@ -215,7 +211,7 @@ actions:
             data:
               option: !input home_option
 
-      - alias: Night Mode enabled - set sleep lighting
+      - alias: Night Mode enabled - set sleep lighting and turn off lights
         conditions:
           - "{{ trigger.id == 'night_mode_on' }}"
         sequence:
@@ -224,11 +220,15 @@ actions:
               - action: switch.turn_on
                 target:
                   entity_id: "{{ sleep_switches }}"
+          - if: "{{ lights_to_turn_off | count > 0 }}"
+            then:
+              - action: light.turn_off
+                target:
+                  entity_id: "{{ lights_to_turn_off }}"
 
-      - alias: In bed for the bedtime delay - turn off lights
+      - alias: Back in bed during Night Mode - turn off lights
         conditions:
-          - "{{ trigger.id == 'bedtime_lights_off' }}"
-          - "{{ is_state(house_mode_entity, sleep_option) and is_state(bed_entity, 'on') }}"
+          - "{{ trigger.id == 'in_bed' and is_state(house_mode_entity, sleep_option) }}"
           - "{{ lights_to_turn_off | count > 0 }}"
         sequence:
           - action: light.turn_off
