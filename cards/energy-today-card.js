@@ -2,9 +2,11 @@
  * Energy today card: what you used today, compared with the same time of day on
  * the past seven days, and a bar per day. As large as Home Assistant's own
  * sensor card with a graph. It only reads the long-term statistics.
+ * It also shows hours, such as how long the heating was on.
  *
  * type: custom:energy-today-card
- * entity: sensor.electricity_total   (a meter in kWh that only counts up)
+ * entity: sensor.electricity_total   (a meter in kWh that only counts up, or a
+ *                                    duration that starts again every day)
  * name: Used today                   (optional)
  * icon: mdi:lightning-bolt           (optional)
  */
@@ -14,7 +16,7 @@ const REFRESH_MS = 5 * 60000;
 // Closer than this is "about as usual"
 const USUAL_PERCENT = 10;
 // Right after midnight there is too little to compare
-const MIN_USUAL = 1;
+const MIN_USUAL = { energy: 1, duration: 0.5 };
 const HOUR_MS = 3600000;
 // How Home Assistant's number formats are written elsewhere
 const NUMBERS = { comma_decimal: "en-US", decimal_comma: "de", space_comma: "fr", quote_decimal: "de-CH", system: undefined };
@@ -37,7 +39,7 @@ const ENERGY_STYLE = `
 
 class EnergyTodayCard extends HTMLElement {
   setConfig(config) {
-    if (!config.entity?.startsWith("sensor.")) throw new Error("Choose an energy sensor as entity");
+    if (!config.entity?.startsWith("sensor.")) throw new Error("Choose an energy or duration sensor as entity");
     this._config = config;
     this._loaded = false;
     if (this._els) this._labels();
@@ -81,7 +83,7 @@ class EnergyTodayCard extends HTMLElement {
   static getConfigForm() {
     return {
       schema: [
-        { name: "entity", required: true, selector: { entity: { domain: "sensor", device_class: "energy" } } },
+        { name: "entity", required: true, selector: { entity: { domain: "sensor", device_class: ["energy", "duration"] } } },
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
       ],
@@ -136,7 +138,7 @@ class EnergyTodayCard extends HTMLElement {
     const { entity } = this._config;
     const now = Date.now();
     const read = async (period, start) => (await this._hass.callWS({
-      type: "recorder/statistics_during_period", statistic_ids: [entity], period, types: ["change"], units: { energy: "kWh" },
+      type: "recorder/statistics_during_period", statistic_ids: [entity], period, types: ["change"], units: { energy: "kWh", duration: "h" },
       start_time: new Date(start).toISOString(),
     }))[entity] ?? [];
     const [hours, minutes] = await Promise.all([
@@ -168,16 +170,23 @@ class EnergyTodayCard extends HTMLElement {
   _show({ today, past }) {
     const { number, unit, compare, bars } = this._els;
     const { language, number_format: format } = this._hass.locale ?? {};
-    const write = (value) => new Intl.NumberFormat(format in NUMBERS ? NUMBERS[format] : language, {
+    const hours = this._hass.states[this._config.entity]?.attributes.device_class === "duration";
+    const amount = (value) => new Intl.NumberFormat(format in NUMBERS ? NUMBERS[format] : language, {
       minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: format !== "none",
     }).format(value);
-    number.textContent = write(today);
-    unit.textContent = "kWh";
+    // Written the way Home Assistant does, such as "2h 53m"
+    const time = (value) => {
+      const minutes = Math.round(Math.max(0, value) * 60);
+      return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+    };
+    const write = (value) => (hours ? time(value) : `${amount(value)} kWh`);
+    number.textContent = hours ? time(today) : amount(today);
+    unit.textContent = hours ? "" : "kWh";
 
     const usual = past.reduce((sum, day) => sum + day.sofar, 0) / past.length;
     const percent = (today / usual - 1) * 100;
     // A few days are needed to know what is usual
-    compare.textContent = past.length < 3 || !(usual >= MIN_USUAL) ? ""
+    compare.textContent = past.length < 3 || !(usual >= MIN_USUAL[hours ? "duration" : "energy"]) ? ""
       : Math.abs(percent) < USUAL_PERCENT ? "About as usual"
       : `${Math.round(Math.abs(percent) / 5) * 5}% ${percent > 0 ? "more" : "less"} than usual`;
 
@@ -187,7 +196,7 @@ class EnergyTodayCard extends HTMLElement {
       const bar = document.createElement("i");
       bar.style.height = `${Math.max(0, total / most) * 100}%`;
       const day = past[i] && new Date(`${past[i].day}T12:00:00Z`).toLocaleDateString(language, { weekday: "long", timeZone: "UTC" });
-      bar.title = `${day ?? "Today"}: ${write(total)} kWh`;
+      bar.title = `${day ?? "Today"}: ${write(total)}`;
       return bar;
     }));
   }

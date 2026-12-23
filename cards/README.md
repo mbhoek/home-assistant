@@ -141,7 +141,9 @@ What you used today, with something to compare it to. It is as large as Home Ass
 - **Bars:** the past seven days and today, with today in the accent colour. Point at a bar for its day and amount.
 - **Tap:** the details of the sensor.
 
-The card reads Home Assistant's long-term statistics and needs no extra sensors or helpers. It updates every five minutes.
+It also works for time, such as how long the heating was on today: use a **History stats** helper of the type *Time*, from midnight until now, with the state class *Total increasing*.
+
+The card reads Home Assistant's long-term statistics and needs no other sensors or helpers. It updates every five minutes.
 
 Install it the same way as the other cards, with `energy-today-card.js` as the file name.
 
@@ -152,7 +154,7 @@ entity: sensor.electricity_total
 
 | Option | Value |
 |---|---|
-| `entity` | An energy sensor that only counts up, such as the total of a smart meter (required) |
+| `entity` | An energy sensor that only counts up, such as the total of a smart meter, or a duration sensor that starts again every day (required) |
 | `name` | Defaults to *Used today* |
 | `icon` | Defaults to `mdi:lightning-bolt` |
 
