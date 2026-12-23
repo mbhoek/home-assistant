@@ -1,13 +1,15 @@
 blueprint:
   name: Night Mode
   description: >
-    Uses a helper as the house's Night Mode state. An in-bed sensor turns the
-    mode on. When the sensor goes off, Night Mode ends immediately if a
+    Switches a House Mode dropdown helper (input_select) between its Home and
+    Sleep options. Night Mode is on while the helper is set to Sleep. An in-bed
+    sensor turns it on, but only from Home, so it never overrides another mode
+    such as Away. When the sensor goes off, Night Mode ends immediately if a
     room-lighting button turned an off room on since you last got into bed.
     Otherwise a wake window starts: a button press during it ends Night Mode,
     and so does the window running out. Getting back into bed during the
     window cancels it. A shared date-and-time helper records the light press.
-    Turning the Night Mode helper off manually also ends Night Mode.
+    Selecting another option yourself also ends Night Mode.
 
 
     When Night Mode turns on, the selected Adaptive Lighting sleep-mode
@@ -22,17 +24,29 @@ blueprint:
       name: House state
       icon: mdi:home-switch
       input:
-        night_mode_helper:
-          name: Night Mode helper
-          description: input_boolean that represents the current Night Mode state.
+        house_mode_helper:
+          name: House Mode helper
+          description: Dropdown helper (input_select) that holds the current House Mode.
           selector:
             entity:
               filter:
-                - domain: input_boolean
+                - domain: input_select
               multiple: false
+        home_option:
+          name: Home option
+          description: Option for the normal state. Night Mode starts only from it and returns to it.
+          default: Home
+          selector:
+            text:
+        sleep_option:
+          name: Sleep option
+          description: Option that means Night Mode is on.
+          default: Sleep
+          selector:
+            text:
         in_bed_sensor:
           name: In-bed sensor
-          description: Turns Night Mode on when it changes to on. Changing to off starts the wake window.
+          description: Turns Night Mode on when it changes to on while the house is in the Home option. Changing to off starts the wake window.
           selector:
             entity:
               filter:
@@ -108,7 +122,8 @@ mode: queued
 
 # Template triggers cannot see the regular `variables:` block below.
 trigger_variables:
-  night_mode_entity: !input night_mode_helper
+  house_mode_entity: !input house_mode_helper
+  sleep_option: !input sleep_option
   bed_entity: !input in_bed_sensor
 
 triggers:
@@ -127,14 +142,14 @@ triggers:
   # Mode is turned on while the sensor already reads off.
   - trigger: template
     id: wake_timeout
-    value_template: "{{ is_state(bed_entity, 'off') and is_state(night_mode_entity, 'on') }}"
+    value_template: "{{ is_state(bed_entity, 'off') and is_state(house_mode_entity, sleep_option) }}"
     for:
       minutes: !input wake_window
   # Bedtime delay: in bed while Night Mode is on, continuously. Resets when
   # the sensor goes off (or Night Mode ends) and restarts when back in bed.
   - trigger: template
     id: bedtime_lights_off
-    value_template: "{{ is_state(bed_entity, 'on') and is_state(night_mode_entity, 'on') }}"
+    value_template: "{{ is_state(bed_entity, 'on') and is_state(house_mode_entity, sleep_option) }}"
     for:
       minutes: !input bedtime_lights_off_delay
   - trigger: state
@@ -144,16 +159,18 @@ triggers:
     not_to: [unavailable, unknown]
   - trigger: state
     id: night_mode_on
-    entity_id: !input night_mode_helper
-    to: "on"
+    entity_id: !input house_mode_helper
+    to: !input sleep_option
   - trigger: state
     id: night_mode_off
-    entity_id: !input night_mode_helper
-    to: "off"
+    entity_id: !input house_mode_helper
+    from: !input sleep_option
 
 # Same entity ids as trigger_variables: those are not guaranteed to be visible here.
 variables:
-  night_mode_entity: !input night_mode_helper
+  house_mode_entity: !input house_mode_helper
+  home_option: !input home_option
+  sleep_option: !input sleep_option
   bed_entity: !input in_bed_sensor
   in_manual_light_on: !input manual_light_on_helper
   manual_light_on_entity: "{{ in_manual_light_on if in_manual_light_on is string else '' }}"
@@ -164,15 +181,17 @@ actions:
   - choose:
       - alias: In bed - enter Night Mode
         conditions:
-          - "{{ trigger.id == 'in_bed' }}"
+          - "{{ trigger.id == 'in_bed' and is_state(house_mode_entity, home_option) }}"
         sequence:
-          - action: input_boolean.turn_on
+          - action: input_select.select_option
             target:
-              entity_id: !input night_mode_helper
+              entity_id: !input house_mode_helper
+            data:
+              option: !input sleep_option
 
       - alias: Out of bed and wake window over or light-on pressed - leave Night Mode
         conditions:
-          - "{{ is_state(night_mode_entity, 'on') and is_state(bed_entity, 'off') }}"
+          - "{{ is_state(house_mode_entity, sleep_option) and is_state(bed_entity, 'off') }}"
           - or:
               - "{{ trigger.id == 'wake_timeout' }}"
               - and:
@@ -181,7 +200,7 @@ actions:
                   # sensor just went off, newer than the moment it went on.
                   - >
                     {% set stamp = as_timestamp(states(manual_light_on_entity), 0) %}
-                    {% set since = as_timestamp(states[night_mode_entity].last_changed) %}
+                    {% set since = as_timestamp(states[house_mode_entity].last_changed) %}
                     {% set was_in_bed = trigger.id == 'out_of_bed'
                        and trigger.from_state is not none
                        and trigger.from_state.state == 'on' %}
@@ -190,9 +209,11 @@ actions:
                     {% endif %}
                     {{ stamp > 0 and stamp >= since }}
         sequence:
-          - action: input_boolean.turn_off
+          - action: input_select.select_option
             target:
-              entity_id: !input night_mode_helper
+              entity_id: !input house_mode_helper
+            data:
+              option: !input home_option
 
       - alias: Night Mode enabled - set sleep lighting
         conditions:
@@ -207,7 +228,7 @@ actions:
       - alias: In bed for the bedtime delay - turn off lights
         conditions:
           - "{{ trigger.id == 'bedtime_lights_off' }}"
-          - "{{ is_state(night_mode_entity, 'on') and is_state(bed_entity, 'on') }}"
+          - "{{ is_state(house_mode_entity, sleep_option) and is_state(bed_entity, 'on') }}"
           - "{{ lights_to_turn_off | count > 0 }}"
         sequence:
           - action: light.turn_off

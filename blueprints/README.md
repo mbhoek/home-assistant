@@ -95,30 +95,39 @@ Setup:
 
 ### Night Mode (`automation/house_modes/night_mode.yaml`)
 
-Night Mode uses an `input_boolean` helper as the single source of truth for the house state. The in-bed sensor turns the helper on. When the bed sensor goes `off`:
+House Mode is a dropdown helper (`input_select`) and the single source of truth for the state of the house, for example with the options Home, Sleep, Away and Vacation. Night Mode is on while House Mode is **Sleep**. The in-bed sensor selects Sleep, but only from **Home**, so it never overrides a mode such as Away. When the bed sensor goes `off`:
 
 - **Button already pressed:** if a room-lighting button turned an off room on since you last got into bed, Night Mode ends immediately. Getting back into bed re-arms this, so an earlier press (for example a night-time toilet trip) does not trigger the morning exit.
 - **Wake window:** otherwise a wake window starts (default 10 minutes, 1-30). A button press during it ends Night Mode, and so does the window running out.
 - **Cancel:** if the sensor goes back to `on` during the window, the window is cancelled and Night Mode stays on.
-- **Manual on:** turning the helper on while the sensor already reads `off` starts the wake window then.
+- **Manual on:** selecting Sleep yourself while the sensor already reads `off` starts the wake window then.
 
-When the helper turns on, the automation enables the selected Adaptive Lighting sleep-mode switches. Once you have then been in bed for the **bedtime delay** (default 15 minutes, 1-60), it turns off the selected lights, including lights in rooms without a bed sensor. Getting out of bed cancels the delay and getting back in restarts it. Lights switched on during the delay are turned off at its end, so leave the bedroom lights out of the list if you want to keep them. When the helper turns off, it disables the sleep-mode switches. Lights are not automatically restored.
+When House Mode becomes Sleep, the automation enables the selected Adaptive Lighting sleep-mode switches. Once you have then been in bed for the **bedtime delay** (default 15 minutes, 1-60), it turns off the selected lights, including lights in rooms without a bed sensor. Getting out of bed cancels the delay and getting back in restarts it. Lights switched on during the delay are turned off at its end, so leave the bedroom lights out of the list if you want to keep them. When House Mode leaves Sleep, for any other option, it disables the sleep-mode switches. When Night Mode ends by itself it returns to Home. Lights are not automatically restored.
 
 Setup:
 
-1. Create an `input_boolean` helper for Night Mode.
+1. Create a **Dropdown** helper (`input_select`) for House Mode, with at least the options `Home` and `Sleep`. Other names work too: set them as **Home option** and **Sleep option**.
 2. Create an automation from the **Night Mode** blueprint.
 3. Select the helper, in-bed sensor, all rooms' Adaptive Lighting sleep-mode switches, and the household lights to turn off.
-4. Add the helper to a dashboard if you want a convenient manual way to end Night Mode.
+4. Add the helper to a dashboard to see and select the mode yourself.
 5. To enable automatic wake detection, create a **Date and/or time** helper with **both date and time** enabled. Select this same helper as **Manual light-on timestamp** in Night Mode and in every room-lighting automation whose buttons should count.
 6. Adjust the **Wake window** if needed (default 10 minutes). It is how long the bed sensor must stay `off` before Night Mode ends without a button press.
 
 Requires Home Assistant 2024.10 or newer. The bedtime delay and wake window timers do not survive a Home Assistant restart: if HA restarts while the timer is running, it only starts again on the next sensor or helper change. Turning lights off at bedtime does not end Night Mode. Motion lighting and dashboard/app controls do not count as a manual light-on. A press from before the current Night Mode session, or from before you last got into bed, never counts. Unknown/unavailable bed states do not start the wake window.
 
-Leave the timestamp helper unselected to end Night Mode only through the wake window or by turning the helper off manually.
+Leave the timestamp helper unselected to end Night Mode only through the wake window or by selecting another option yourself.
 
 The **Exit buttons** and **Exit press event types** inputs have been removed. If an existing automation still sets `exit_buttons`, remove it from the automation's YAML. After updating **both** blueprints, reload automations and select the shared timestamp helper in the affected automations.
 
+**Upgrading:** the **Night Mode helper** input (`night_mode_helper`, an `input_boolean`) has been replaced by **House Mode helper** (`house_mode_helper`, an `input_select`). Create the dropdown helper and select it in the automation. Point anything else that used the old helper at House Mode: turning on becomes changing to `Sleep`, and turning off becomes changing from `Sleep`.
+
 Exiting Night Mode does not block future bed-sensor activation: a later off-to-on transition of the in-bed sensor can enter Night Mode again.
 
-Use the helper as the canonical mode state: sensors and buttons should request a transition by changing the helper, while mode-specific automations react to its on/off transitions. This keeps triggers separate from the effects and allows future modes to follow the same pattern. Away Mode is not included yet; choose a presence source and decide how returning home affects the mode before adding it.
+### Adding other modes
+
+Use House Mode as the canonical state and keep two layers apart:
+
+1. **What selects a mode:** the in-bed sensor, presence, a timer or you.
+2. **What a mode does:** automations that trigger only on House Mode changing.
+
+Selecting a mode by hand then does exactly the same as when the house selects it, and new behaviour is one more automation with House Mode as its trigger. Away and Vacation are not blueprints: simple automations are enough for one household.
