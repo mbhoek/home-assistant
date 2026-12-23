@@ -84,6 +84,7 @@ Companion to the [Jukebox card's Party Mode](../cards/README.md#party-mode), for
 
 - **Volumes back:** when the party ends, also in the Sonos app, every speaker returns to its volume from before the party after about 3 seconds. A speaker that is unavailable at that moment keeps the party volume.
 - **Late speakers:** a speaker that comes back during the party, such as a portable one that wakes up, gets the party volume and joins by itself. A speaker you take out of the group yourself stays out.
+- **TV sound:** when one of the speakers starts to play the sound of the TV, the party ends and the music stops in the other rooms.
 
 Setup:
 

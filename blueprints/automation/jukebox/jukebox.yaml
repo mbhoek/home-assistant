@@ -4,7 +4,8 @@ blueprint:
     Companion to the Jukebox card's Party Mode, for Sonos speakers. Puts every
     speaker back to its old volume when the party ends, also when you end it in
     the Sonos app. A speaker that comes back during the party, such as a
-    portable one that wakes up, joins it by itself.
+    portable one that wakes up, joins it by itself. When a speaker starts to
+    play the sound of the TV, the party ends and the music stops in every room.
 
 
     The card starts the party and keeps the old volumes in a text helper. That
@@ -60,6 +61,11 @@ triggers:
     id: group
     entity_id: !input speakers
     attribute: group_members
+  - trigger: state
+    id: tv
+    entity_id: !input speakers
+    attribute: source
+    to: TV
 
 conditions:
   - "{{ '=' in states(memory) }}"
@@ -80,6 +86,30 @@ actions:
         {% endfor %}
         {{ ns.group if ns.group | count > 1 else [] }}
   - choose:
+      - conditions:
+          - condition: trigger
+            id: tv
+        sequence:
+          # Sonos only takes the speaker of the TV out of the group. End the group
+          # first, so the pause below never reaches the TV.
+          - variables:
+              others: "{{ speakers | reject('is_state_attr', 'source', 'TV') | select('has_value') | list }}"
+          - if: "{{ others | count > 0 }}"
+            then:
+              - action: media_player.unjoin
+                continue_on_error: true
+                target:
+                  entity_id: "{{ others }}"
+              - delay: 1
+              - repeat:
+                  for_each: "{{ others }}"
+                  sequence:
+                    - if: "{{ is_state(repeat.item, 'playing') and not is_state_attr(repeat.item, 'source', 'TV') }}"
+                      then:
+                        - action: media_player.media_pause
+                          continue_on_error: true
+                          target:
+                            entity_id: "{{ repeat.item }}"
       - conditions:
           - condition: trigger
             id: back

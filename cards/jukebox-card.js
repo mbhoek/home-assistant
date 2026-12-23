@@ -704,9 +704,12 @@ class JukeboxPartyCard extends JukeboxCard {
   _party = true;
   // Home Assistant keeps the hidden row on the page, so it can still open its panel
   connectedWhileHidden = true;
-  // A heading or button opens the panel with the action fire-dom-event and "jukebox: party"
-  _onAction = (event) => {
-    if (event.detail?.jukebox === "party") this._moreInfo();
+  // A heading or button opens the panel with the action fire-dom-event and "jukebox: party",
+  // or starts the party right away with "source: <name of a Sonos favorite>" as well
+  _onAction = ({ detail }) => {
+    if (detail?.jukebox !== "party") return;
+    if (!detail.source) this._moreInfo();
+    else if (this._state && !this._waiting) this._pick(undefined, detail.source);
   };
 
   setConfig(config) {
@@ -857,7 +860,9 @@ class JukeboxPartyCard extends JukeboxCard {
     const lead = this._state;
     const ids = this._speakers.map((state) => state.entity_id);
     const others = ids.filter((id) => id !== lead.entity_id);
-    const plays = channel && PLAYING.includes(lead.state) && FRISKY.exec(lead.attributes.media_content_id)?.[1] === channel;
+    const plays = PLAYING.includes(lead.state) && (channel
+      ? FRISKY.exec(lead.attributes.media_content_id)?.[1] === channel
+      : lead.attributes.media_channel === source);
     this._wait(channel || source, async () => {
       const turn = (this._turn = {});
       try {

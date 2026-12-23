@@ -122,6 +122,15 @@ tap_action:
   jukebox: party
 ```
 
+Add `source` with the name of a Sonos favorite to start the party with it right away, without the panel:
+
+```yaml
+tap_action:
+  action: fire-dom-event
+  jukebox: party
+  source: My favorite station
+```
+
 Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back, or let the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml) do that. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are unless you use that blueprint.
 
 ## Energy today card (`energy-today-card.js`)
@@ -146,3 +155,25 @@ entity: sensor.electricity_total
 | `entity` | An energy sensor that only counts up, such as the total of a smart meter (required) |
 | `name` | Defaults to *Used today* |
 | `icon` | Defaults to `mdi:lightning-bolt` |
+
+## Christmas card (`christmas-card.js`)
+
+A small winter scene with falling snow that works as a button. Use two of them side by side:
+
+```yaml
+type: custom:christmas-card
+scene: tree
+entity: light.christmas_tree
+```
+
+```yaml
+type: custom:christmas-card
+scene: party
+entity: media_player.living_room
+source: My favorite station
+```
+
+- **Tree:** a tap switches the light; the bulbs twinkle while it is on. The button in the corner opens its brightness and effects.
+- **Party:** a tap starts the Sonos favorite in `source` in the [Party Mode](#party-mode) of the Jukebox card, which has to be on the same view. `entity` is the leading speaker. While that speaker plays the station, the speaker in the picture dances and the icon in the corner changes from play to moving bars.
+
+`name` replaces the title (optional). The animations stop when your device asks for reduced motion.
