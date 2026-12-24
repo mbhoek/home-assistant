@@ -3,13 +3,12 @@ blueprint:
   description: >
     Switches a House Mode dropdown helper (input_select) between its Home and
     Sleep options. Night Mode is on while the helper is set to Sleep. An in-bed
-    sensor turns it on once you have been in bed for the bedtime delay, but only
-    from Home, so it never overrides another mode such as Away. When the sensor
-    goes off, Night Mode ends immediately if a room-lighting button turned an off room on since you last got into bed.
-    Otherwise a wake window starts: a button press during it ends Night Mode,
-    and so does the window running out. Getting back into bed during the
-    window cancels it. A shared date-and-time helper records the light press.
-    Selecting another option yourself also ends Night Mode.
+    sensor turns it on when you get into bed, but only from Home, so it never
+    overrides another mode such as Away, and by default only while the sun is
+    below the horizon. Night Mode ends once you have been out of bed for the wake
+    window, so a toilet trip does not end it. Turning on one of the wake lights
+    while you are out of bed ends it immediately. Selecting another option
+    yourself also ends Night Mode.
 
 
     When Night Mode turns on, the selected Adaptive Lighting sleep-mode
@@ -55,16 +54,25 @@ blueprint:
         bedtime_delay:
           name: Bedtime delay
           description: >
-            How long you must be in bed before Night Mode turns on. Getting out of
-            bed cancels it; getting back in restarts it. Selecting Sleep yourself
-            does not wait.
-          default: 5
+            How long you must be in bed before Night Mode turns on; 0 is
+            immediately. Getting out of bed cancels it; getting back in restarts
+            it. Selecting Sleep yourself does not wait.
+          default: 0
           selector:
             number:
               min: 0
               max: 60
               step: 1
               unit_of_measurement: min
+        only_when_dark:
+          name: Only while the sun is down
+          description: >
+            The in-bed sensor turns Night Mode on only while the sun is below the
+            horizon, so a nap during the day does not. If you are already in bed at
+            sunset, the bedtime delay starts then. Selecting Sleep yourself always works.
+          default: true
+          selector:
+            boolean:
         guest_mode_helper:
           name: Guest Mode helper (optional)
           description: >
@@ -80,25 +88,24 @@ blueprint:
       name: Wake conditions
       icon: mdi:weather-sunset-up
       input:
-        manual_light_on_helper:
-          name: Manual light-on timestamp (optional)
+        wake_lights:
+          name: Wake lights (optional)
           description: >
-            Date-and-time input_datetime helper shared with the room-lighting
-            automations. It must have both date and time enabled. Without it,
-            Night Mode only ends when the wake window runs out.
+            Turning on one of these lights while you are out of bed ends Night
+            Mode immediately, however it is turned on. Turning it on while the
+            sensor still reports you in bed does not count.
           default: []
           selector:
             entity:
               filter:
-                - domain: input_datetime
-              multiple: false
+                - domain: light
+              multiple: true
         wake_window:
           name: Wake window
           description: >
             How long the bed sensor must report off, with Night Mode on, before
-            Night Mode ends without a light press. Getting back into bed during
-            the window cancels it.
-          default: 10
+            Night Mode ends. Getting back into bed during the window cancels it.
+          default: 5
           selector:
             number:
               min: 1
@@ -137,22 +144,23 @@ trigger_variables:
   sleep_option: !input sleep_option
   bed_entity: !input in_bed_sensor
   guest_entity: !input guest_mode_helper
+  only_when_dark: !input only_when_dark
 
 triggers:
   # In bed for the bedtime delay, continuously, without Guest Mode. Getting out
   # of bed cancels it. Event-driven sensors (e.g. Withings) sit at unknown after
-  # a restart; unknown -> on counts too.
+  # a restart; unknown -> on counts too. The sun only matters for entering
+  # Night Mode: once it is on, going back to bed after sunrise still counts.
   - trigger: template
     id: in_bed
     value_template: >
       {{ is_state(bed_entity, 'on')
-         and not (guest_entity is string and is_state(guest_entity, 'on')) }}
+         and not (guest_entity is string and is_state(guest_entity, 'on'))
+         and (not only_when_dark
+              or is_state('sun.sun', 'below_horizon')
+              or is_state(house_mode_entity, sleep_option)) }}
     for:
       minutes: !input bedtime_delay
-  - trigger: state
-    id: out_of_bed
-    entity_id: !input in_bed_sensor
-    to: "off"
   # Wake window: bed sensor off while Night Mode is on, continuously. Resets
   # when the sensor goes back on (or Night Mode ends); also starts when Night
   # Mode is turned on while the sensor already reads off.
@@ -162,10 +170,10 @@ triggers:
     for:
       minutes: !input wake_window
   - trigger: state
-    id: manual_light_on
-    entity_id: !input manual_light_on_helper
-    not_from: [unavailable, unknown]
-    not_to: [unavailable, unknown]
+    id: wake_light
+    entity_id: !input wake_lights
+    from: "off"
+    to: "on"
   - trigger: state
     id: night_mode_on
     entity_id: !input house_mode_helper
@@ -181,8 +189,6 @@ variables:
   home_option: !input home_option
   sleep_option: !input sleep_option
   bed_entity: !input in_bed_sensor
-  in_manual_light_on: !input manual_light_on_helper
-  manual_light_on_entity: "{{ in_manual_light_on if in_manual_light_on is string else '' }}"
   sleep_switches: !input adaptive_lighting_sleep_switches
   lights_to_turn_off: !input lights_to_turn_off
 
@@ -198,25 +204,10 @@ actions:
             data:
               option: !input sleep_option
 
-      - alias: Out of bed and wake window over or light-on pressed - leave Night Mode
+      - alias: Out of bed and wake window over or wake light on - leave Night Mode
         conditions:
+          - "{{ trigger.id in ['wake_timeout', 'wake_light'] }}"
           - "{{ is_state(house_mode_entity, sleep_option) and is_state(bed_entity, 'off') }}"
-          - or:
-              - "{{ trigger.id == 'wake_timeout' }}"
-              - and:
-                  - "{{ trigger.id in ['out_of_bed', 'manual_light_on'] and manual_light_on_entity != '' }}"
-                  # The press must be newer than Night Mode itself and, when the
-                  # sensor just went off, newer than the moment it went on.
-                  - >
-                    {% set stamp = as_timestamp(states(manual_light_on_entity), 0) %}
-                    {% set since = as_timestamp(states[house_mode_entity].last_changed) %}
-                    {% set was_in_bed = trigger.id == 'out_of_bed'
-                       and trigger.from_state is not none
-                       and trigger.from_state.state == 'on' %}
-                    {% if was_in_bed %}
-                      {% set since = [since, as_timestamp(trigger.from_state.last_changed)] | max %}
-                    {% endif %}
-                    {{ stamp > 0 and stamp >= since }}
         sequence:
           - action: input_select.select_option
             target:
