@@ -616,11 +616,16 @@ class JukeboxCard extends HTMLElement {
     volume.style.setProperty("--level", `${volume.value}%`);
   }
 
-  /** "Series" with "S4E3 · Episode" below it, or the title of a film. */
+  /** The episode with "Series · S04E03" below it, or a film with its year. */
   _episode({ media_title: title, media_series_title: series, media_season: season, media_episode: episode }) {
-    if (!series) return { title };
-    const number = season != null && episode != null ? `S${season}E${episode}` : "";
-    return { title: series, artist: [number, title].filter(Boolean).join(" · ") };
+    if (!series) {
+      // Plex adds the year to the title of a film
+      const [, film, year] = /^(.+) \((\d{4})\)$/.exec(title) ?? [];
+      return film ? { title: film, artist: year } : { title };
+    }
+    const two = (number) => String(number).padStart(2, "0");
+    const number = season != null && episode != null ? `S${two(season)}E${two(episode)}` : "";
+    return title ? { title, artist: [series, number].filter(Boolean).join(" · ") } : { title: series, artist: number };
   }
 
   _track({ media_title: title, media_artist: artist, media_content_id: id }) {

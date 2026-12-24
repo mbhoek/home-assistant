@@ -71,7 +71,7 @@ The card grows and shrinks with an animation, unless your device asks for reduce
 
 After you choose something, the card stays as it is and says "Starting …" until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
 
-With a `video` player, such as Plex on a TV that plays through the speaker, the card also shows the series, episode or film. Whatever is playing goes first; if both or neither play, the music does. The volume stays the speaker's. Play/pause controls the video if its player allows that, and is greyed out otherwise.
+With a `video` player, such as Plex on a TV that plays through the speaker, the card also shows what you watch: the episode with the series and its number below it (`Series · S04E03`), or the film with its year. Whatever is playing goes first; if both or neither play, the music does. The volume stays the speaker's. Play/pause controls the video if its player allows that, and is greyed out otherwise.
 
 ### Install
 
