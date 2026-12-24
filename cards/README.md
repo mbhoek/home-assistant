@@ -178,4 +178,11 @@ source: My favorite station
 - **Tree:** a tap switches the light; the bulbs twinkle while it is on. The button in the corner opens its brightness and effects.
 - **Party:** a tap starts the Sonos favorite in `source` in the [Party Mode](#party-mode) of the Jukebox card, which has to be on the same view. `entity` is the leading speaker. While that speaker plays the station, the speaker in the picture dances and the icon in the corner changes from play to moving bars.
 
+Both scenes can go to sleep with the house (optional). While `night_entity` has the state `night_state` (default `Sleep`), the snow stops falling, the moon and stars come out, the tree goes dark and the speaker snores. The buttons keep working, and a tree or party that is on stays lit.
+
+```yaml
+night_entity: input_select.house_mode
+night_state: Sleep
+```
+
 `name` replaces the title (optional). The animations stop when your device asks for reduced motion.

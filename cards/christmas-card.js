@@ -18,10 +18,17 @@
  * entity: media_player.living_room  (the leading speaker)
  * source: My favorite station
  * name: Christmas party             (optional)
+ *
+ * Both scenes can go to sleep: the snow stops, the moon and stars come out and
+ * the speaker snores. That is while night_entity has the state night_state.
+ *
+ * night_entity: input_select.house_mode   (optional)
+ * night_state: Sleep                      (optional, Sleep by default)
  */
 
 const STARTING_MS = 15000;
 const FLAKES = 16;
+const STARS = 18;
 const BULBS = [
   [50, 27, "r"], [43, 38, "y"], [58, 40, "b"], [36, 50, "g"], [50, 52, "r"], [64, 51, "y"], [40, 63, "b"], [56, 65, "g"],
   [30, 71, "r"], [68, 69, "r"], [47, 77, "y"], [24, 87, "g"], [37, 88, "b"], [61, 82, "b"], [76, 87, "y"], [53, 91, "r"], [68, 93, "g"],
@@ -39,6 +46,7 @@ const SPEAKER = `<svg viewBox="0 0 100 112" aria-hidden="true">
   <g class="notes"><path d="M14 58v-15l9-2.500v14.500a3.600 3 0 1 1-1.800-2.600v-8.400l-5.400 1.500v12.500a3.600 3 0 1 1-1.800-2.600z"/>
   <path d="M91 23v-15l2-.5c.5 4 4.500 4.500 4.500 9.500-1.200-2.500-3-3.300-4.700-3.500v11.500a3.600 3 0 1 1-1.800-2.600z"/>
   <path d="M80 78v-12l7.500-2v11.600a3 2.500 0 1 1-1.500-2.200v-6.300l-4.500 1.200v9.700a3 2.500 0 1 1-1.500-2.200z"/></g>
+  <g class="zzz"><text x="78" y="50" font-size="11">z</text><text x="85" y="38" font-size="14">z</text><text x="91" y="23" font-size="18">z</text></g>
   <g class="box"><rect x="28" y="38" width="44" height="70" rx="8" fill="#23262d"/><rect x="31" y="41" width="38" height="64" rx="6" fill="#343943"/>
   <circle cx="50" cy="57" r="7" fill="#1b1d23"/><circle cx="50" cy="57" r="3" fill="#565d6b"/>
   <circle class="cone" cx="50" cy="84" r="15" fill="#1b1d23"/><circle class="cone" cx="50" cy="84" r="10" fill="#444a57"/><circle class="cone" cx="50" cy="84" r="4" fill="#6b7383"/>
@@ -66,11 +74,29 @@ const STYLE = `
   .on .bars { display: flex; } .on .playing ha-icon { display: none; }
   .ground { position: absolute; left: -10%; right: -10%; bottom: -22px; height: 44px; border-radius: 50% 50% 0 0; background: #f4f9ff; z-index: 1; }
   .flake { position: absolute; top: -8px; border-radius: 50%; background: #fff; animation: fall linear infinite; pointer-events: none; }
+  .sky { position: absolute; inset: 0; opacity: 0; transition: opacity 2s; pointer-events: none; background: linear-gradient(#03060f, #0a1430 60%, #1a2a52); }
+  .party .sky { background: linear-gradient(#0a0410, #1f0b27 60%, #3d1738); }
+  .sky i { position: absolute; border-radius: 50%; background: #fff; animation: twinkle 4s ease-in-out infinite; }
+  .moon { position: absolute; left: 12px; top: 54px; width: 30px; height: 30px; margin: 0; overflow: visible; filter: drop-shadow(0 0 7px #ffeebb99); }
+  .main svg, .ground { transition: transform .2s, filter 2s, background 2s; }
+  .flake { transition: opacity 2s, visibility 2s; }
+  .night .sky { opacity: 1; }
+  .night .flake { opacity: 0 !important; visibility: hidden; }
+  .night .ground { background: #7f93bb; }
+  .night.party .ground { background: #9a86ab; }
+  .night .main svg { filter: brightness(.55) saturate(.8); }
+  .night.party .main svg { filter: brightness(.75) saturate(.8); }
+  .night.on:is(.tree, .party) .main svg { filter: brightness(.9); }
+  .zzz { fill: #fff; font-weight: 700; font-style: italic; opacity: 0; transition: opacity 2s; }
+  .night:not(.on) .zzz { opacity: 1; }
+  .night:not(.on) .zzz text { animation: snore 4.500s ease-in-out infinite; }
+  .zzz text:nth-child(2) { animation-delay: .5s !important; } .zzz text:nth-child(3) { animation-delay: 1s !important; }
+  .night:not(.on) .box { animation: breathe 4.500s ease-in-out infinite; transform-origin: 50px 108px; }
   .star { fill: #a58d4a; } .bulb { fill: #0e4229; }
   .on .star { fill: #ffd766; filter: drop-shadow(0 0 4px #ffd766); }
   .on .bulb { animation: twinkle 2.4s ease-in-out infinite; }
   .on .r { fill: #ff5a5f; } .on .y { fill: #ffd95a; } .on .b { fill: #6cc4ff; } .on .g { fill: #8dff9a; }
-  .on.tree::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: 0; height: 75%; background: radial-gradient(closest-side, #ffd76655, transparent); }
+  .on.tree::before { content: ""; position: absolute; z-index: 1; left: 10%; right: 10%; bottom: 0; height: 75%; background: radial-gradient(closest-side, #ffd76655, transparent); }
   .notes { fill: #ffe6a6; opacity: 0; transition: opacity .4s; }
   .on .notes { opacity: 1; } .on .notes path { animation: float 2.2s ease-in-out infinite; }
   .on .notes path:nth-child(2) { animation-delay: -.8s; } .on .notes path:nth-child(3) { animation-delay: -1.500s; }
@@ -81,6 +107,8 @@ const STYLE = `
   @keyframes twinkle { 50% { opacity: .35; } }
   @keyframes float { 50% { transform: translateY(-6px); } }
   @keyframes dance { 25% { transform: rotate(-2.500deg); } 75% { transform: rotate(2.500deg); } }
+  @keyframes breathe { 50% { transform: scale(1.020, 1.035); } }
+  @keyframes snore { 0%, 100% { opacity: .15; transform: translateY(4px); } 50% { opacity: 1; transform: translateY(-3px); } }
   @keyframes pump { 50% { transform: scale(1.060); } }
   @media (prefers-reduced-motion: reduce) { *, .flake { animation: none !important; } .flake { top: var(--rest); } }
 `;
@@ -123,6 +151,7 @@ class ChristmasCard extends HTMLElement {
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
     // Only fixed markup here; names and states are set as text
     root.innerHTML = `<style>${STYLE}</style><ha-card class="${scene}">
+      <div class="sky"><svg class="moon" viewBox="0 0 30 30" aria-hidden="true"><path d="M19 2a13 13 0 1 0 9 17A11 11 0 0 1 19 2z" fill="#ffeebb"/></svg></div>
       <div class="ground"></div>
       <button class="main"><span class="name"></span><span class="status"></span>${scene === "tree" ? TREE : SPEAKER}</button>
       ${scene === "tree" ? '<button class="more"><ha-icon icon="mdi:tune-variant"></ha-icon></button>'
@@ -135,6 +164,13 @@ class ChristmasCard extends HTMLElement {
     const more = root.querySelector(".more");
     more?.setAttribute("aria-label", "Brightness and effects");
     more?.addEventListener("click", () => this._fire("hass-more-info", { entityId: this._config.entity }));
+    const sky = root.querySelector(".sky");
+    for (let i = 0; i < STARS; i += 1) {
+      const star = document.createElement("i");
+      const size = 1 + Math.random() * 1.6;
+      star.style.cssText = `left:${Math.random() * 98}%;top:${Math.random() * 70}%;width:${size}px;height:${size}px;animation-delay:${-Math.random() * 4}s`;
+      sky.append(star);
+    }
     for (let i = 0; i < FLAKES; i += 1) {
       const flake = document.createElement("i");
       const size = 2 + Math.random() * 3;
@@ -163,7 +199,9 @@ class ChristmasCard extends HTMLElement {
       if (on) this._starting = false;
       status = on ? (rooms > 1 ? `Playing in ${rooms} rooms` : "Playing") : this._starting ? "Starting…" : "";
     }
+    const { night_entity: night, night_state: asleep = "Sleep" } = this._config;
     this._card.classList.toggle("on", on);
+    this._card.classList.toggle("night", !!night && this._hass.states[night]?.state === asleep);
     this._status.textContent = off ? "Unavailable" : status;
   }
 
