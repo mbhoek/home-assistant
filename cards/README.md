@@ -65,7 +65,7 @@ What you can tap:
 - **Cover, icon or name:** the player's details.
 - **Playlist icon:** opens the panel with covers. It has the player's own sources, such as the Sonos favorites, and TV or line-in. What plays now has a coloured border.
 - **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the panel also has the Frisky streams, with the show that is on now. The card asks Home Assistant to play a stream by name and never handles its address.
-- **Volume:** the speaker icon shows the percentage while you move the slider or point at the icon.
+- **Volume:** the speaker follows the slider while you move it. The speaker icon shows the percentage while you move the slider or point at the icon.
 
 The card grows and shrinks with an animation, unless your device asks for reduced motion.
 

@@ -38,6 +38,9 @@ const FRISKY_CHANNELS = { frisky: "Frisky", chill: "Chill", deep: "Deep", classi
 const SWITCH_MS = 15000;
 // How long the full card stays after the player became idle
 const IDLE_MS = 60000;
+// While you move the slider: the time between two volumes, and how long the speaker gets to report the last one
+const VOLUME_MS = 200;
+const VOLUME_SETTLE_MS = 2000;
 const MORPH_MS = 500;
 // A cover that is there sooner comes from the browser's cache and does not fade in
 const CACHED_MS = 250;
@@ -234,10 +237,11 @@ class JukeboxCard extends HTMLElement {
     volume.addEventListener("input", () => {
       adjusting(true);
       this._level(volume.value);
+      this._setVolume(volume.value);
     });
     volume.addEventListener("change", () => {
       adjusting(false);
-      this._call("volume_set", { volume_level: volume.value / 100 });
+      this._setVolume(volume.value);
     });
     // There is no change event when the slider ends where it started
     for (const type of ["pointerup", "pointercancel", "blur"]) volume.addEventListener(type, () => adjusting(false));
@@ -312,7 +316,10 @@ class JukeboxCard extends HTMLElement {
     play.disabled = off || (!!video && !(video.attributes.supported_features & PAUSE));
     const level = live?.attributes.volume_level;
     volume.disabled = off || level === undefined;
-    if (!this._dragging) this._level(Math.round((level ?? 0) * 100));
+    const percent = Math.round((level ?? 0) * 100);
+    // The speaker still reports the volumes from during the move for a moment
+    if (percent === this._sent) this._sent = undefined;
+    if (!this._dragging && this._sent === undefined) this._level(percent);
     // The low row has no cover
     if (!idle) this._cover(video?.attributes ?? content, grows);
 
@@ -573,6 +580,32 @@ class JukeboxCard extends HTMLElement {
     }, SWITCH_MS);
     this._render();
     start();
+  }
+
+  /** The volume follows the slider while you move it, but no faster than a speaker keeps up with. */
+  _setVolume(value) {
+    this._sent = Number(value);
+    clearTimeout(this._sentTimer);
+    this._sentTimer = setTimeout(() => {
+      this._sent = undefined;
+      this._render();
+    }, VOLUME_SETTLE_MS);
+    this._nextVolume = this._sent;
+    if (!this._volumeTimer) this._sendVolume();
+  }
+
+  _sendVolume() {
+    const value = this._nextVolume;
+    this._volumeTimer = this._nextVolume = undefined;
+    if (value === undefined) {
+      this._lastVolume = undefined;
+      return;
+    }
+    this._volumeTimer = setTimeout(() => this._sendVolume(), VOLUME_MS);
+    // Letting go repeats the last position
+    if (value === this._lastVolume) return;
+    this._lastVolume = value;
+    this._call("volume_set", { volume_level: value / 100 });
   }
 
   _level(value) {
