@@ -99,6 +99,7 @@ const STYLE = `
   .speaker { flex: 0 0 20px; height: 36px; display: grid; place-items: center; }
   .speaker > * { grid-area: 1 / 1; }
   .percent { visibility: hidden; margin: 0 -8px; font-size: 12px; font-weight: 500; color: var(--primary-text-color); }
+  .muted { color: var(--primary-text-color); }
   .adjusting .percent, .speaker:hover .percent { visibility: visible; }
   .adjusting ha-icon, .speaker:hover ha-icon { visibility: hidden; }
   input { flex: 1; min-width: 0; height: 36px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
@@ -224,7 +225,7 @@ class JukeboxCard extends HTMLElement {
     const $ = (selector) => root.querySelector(selector);
     this._els = {
       card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), bars: $(".bars"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
-      playIcon: $(".play ha-icon"), volume: $("input"), percent: $(".percent"),
+      playIcon: $(".play ha-icon"), volume: $("input"), speaker: $(".speaker ha-icon"), percent: $(".percent"),
       next: $(".next"), start: $(".start"), dialog: $("dialog"),
     };
     const { img, play, volume, next } = this._els;
@@ -334,6 +335,9 @@ class JukeboxCard extends HTMLElement {
     play.disabled = off || (!!video && !(video.attributes.supported_features & PAUSE));
     const level = live?.attributes.volume_level;
     volume.disabled = off || level === undefined;
+    const muted = !!live?.attributes.is_volume_muted;
+    this._els.speaker.setAttribute("icon", muted ? "mdi:volume-off" : "mdi:volume-high");
+    this._els.speaker.classList.toggle("muted", muted);
     const percent = Math.round((level ?? 0) * 100);
     // The speaker still reports the volumes from during the move for a moment
     if (percent === this._sent) this._sent = undefined;

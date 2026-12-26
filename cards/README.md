@@ -59,6 +59,7 @@ The now playing card: one full-width card per media player, with the cover, the 
 - **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down after the name of the player, such as "Living room · 3:12 left". Radio has no end, so it shows only the name. The words "Playing" and "Paused" are left out, because the card already shows that; another status, such as "Buffering" or "Idle", is still shown. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
+- **Muted:** the speaker icon next to the volume is crossed out.
 
 What you can tap:
 

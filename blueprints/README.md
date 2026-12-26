@@ -93,6 +93,29 @@ Setup:
 2. Create one automation from the **Jukebox** blueprint, with the same speakers and volume as in the card, and the helper as **Volume memory**.
 3. Set the same helper as `memory` in the Party Mode card.
 
+## Tap Dial (`automation/tap_dial/tap_dial.yaml`)
+
+A Hue Tap Dial for the light in the whole house and the music on one speaker. It needs [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting).
+
+| Button | Short press | Long press |
+| --- | --- | --- |
+| 1 | The dial controls the brightness | Brightness back to automatic |
+| 2 | The dial controls the colour, warm to cool | Colour back to automatic |
+| 3 | Play or pause; the dial then controls the volume | Next track (not for radio) |
+| 4 | The dial controls the volume | Mute, or sound again |
+
+- **Light:** the dial moves the limits of every selected room up or down with `adaptive_lighting.change_switch_settings`. The light stays adaptive, only brighter or cooler than it would choose, also in rooms you switch on later. The settings of Adaptive Lighting itself do not change. Lamps under manual control keep their own setting.
+- **Back to automatic:** with a long press, when the last of the selected lights goes off, and when Home Assistant starts. There is no fixed time.
+- **When turning does nothing for the light:** while all lights are off, during sleep mode, and at the end of the range.
+- **Without turning** for 10 seconds, the dial controls the brightness again.
+- **The Hue bridge reports about once a second**, so the light and the volume follow in steps. The volume changes by at most 25% per report.
+
+Setup:
+
+1. Create a **Dropdown** helper with the options `Brightness`, `Colour` and `Volume`.
+2. Create three **Number** helpers with step 1: clicks (-200 to 200), brightness (-100 to 100) and colour (-5000 to 5000). **Set each of them to 0 before you create the automation:** a new number helper starts at its lowest value.
+3. Create an automation from the **Tap Dial** blueprint. All rooms must have the same four limits in Adaptive Lighting; enter those limits in the blueprint as well, and change them there too if you ever change them.
+
 ## House modes
 
 ### Night Mode (`automation/house_modes/night_mode.yaml`)
