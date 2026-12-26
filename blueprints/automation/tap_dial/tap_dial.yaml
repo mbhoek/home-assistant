@@ -205,8 +205,8 @@ blueprint:
               max: 100
               unit_of_measurement: "%"
         max_start_volume:
-          name: Loudest volume to start with
-          description: Before the music starts, button 3 or 4 turns the speaker down to this volume when it is louder. You can turn it up afterwards.
+          name: Volume to start with
+          description: Button 4 starts the music at this volume. Button 3 only turns the speaker down to it when it is louder.
           default: 50
           selector:
             number:
@@ -233,14 +233,14 @@ blueprint:
                 - domain: input_number
         brightness_helper:
           name: Brightness helper
-          description: Number helper (input_number) from -100 to 100, step 1. How much brighter than automatic; set it to 0 for automatic.
+          description: Number helper (input_number) from -80 to 80, step 5. How much brighter than automatic; set it to 0 for automatic.
           selector:
             entity:
               filter:
                 - domain: input_number
         color_helper:
           name: Colour helper
-          description: Number helper (input_number) from -5000 to 5000, step 1. How much cooler than automatic; set it to 0 for automatic.
+          description: Number helper (input_number) from -3000 to 4500, step 250. How much cooler than automatic; set it to 0 for automatic.
           selector:
             entity:
               filter:
@@ -355,7 +355,7 @@ actions:
       - repeat:
           for_each: "{{ speakers }}"
           sequence:
-            - if: "{{ state_attr(repeat.item, 'volume_level') | float(0) * 100 > max_start_volume }}"
+            - if: "{{ starts or state_attr(repeat.item, 'volume_level') | float(0) * 100 > max_start_volume }}"
               then:
                 - action: media_player.volume_set
                   target:

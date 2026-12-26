@@ -59,14 +59,14 @@ The now playing card: one full-width card per media player, with the cover, the 
 - **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down on the cover, such as "3:12". Radio has no end, so it shows no time. The words "Playing" and "Paused" are left out, because the card already shows that; another status, such as "Buffering" or "Idle", is still shown. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
-- **Volume:** when it changes, also from another app or a button, the percentage takes the place of the speaker icon for 2 seconds. The icon is crossed out while the speaker is muted.
+- **Volume:** when it changes, also from another app or a button, the percentage takes the place of the speaker icon for 2 seconds. Tap the icon to mute the speaker, and again for sound; it is crossed out while the speaker is muted.
 
 What you can tap:
 
 - **Cover, icon or name:** the player's details.
 - **Playlist icon:** opens the panel with covers. It has the player's own sources, such as the Sonos favorites, and TV or line-in. What plays now has a coloured border.
 - **Frisky:** with the [Frisky Radio integration](../custom_components/README.md), the panel also has the Frisky streams, with the show that is on now. The card asks Home Assistant to play a stream by name and never handles its address.
-- **Volume:** the speaker follows the slider while you move it. The speaker icon shows the percentage while you move the slider or point at the icon.
+- **Volume:** the speaker follows the slider while you move it. The speaker icon shows the percentage while you move the slider.
 
 The card grows and shrinks with an animation, unless your device asks for reduced motion.
 

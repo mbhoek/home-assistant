@@ -110,12 +110,12 @@ A Hue Tap Dial for the light in the whole house and the music on one speaker. It
 - **When turning does nothing for the light:** while all lights are off, during sleep mode, and at the end of the range.
 - **Without a button:** the dial controls the volume while music plays, and otherwise the brightness. It goes back to that after 10 seconds without turning. TV sound does not count as music.
 - **The Hue bridge reports about once a second**, so the light and the volume follow in steps. The volume changes by at most 25% per report.
-- **Music never starts too loud:** before the music starts, button 3 or 4 turns the speaker down to 50% if it is louder. You can turn it up afterwards.
+- **Music never starts too loud:** button 4 starts the music at 50%. Button 3 first turns the speaker down to 50% if it is louder. You can turn it up afterwards.
 
 Setup:
 
 1. Create a **Dropdown** helper with the options `Brightness`, `Colour` and `Volume`.
-2. Create three **Number** helpers with step 1: clicks (-200 to 200), brightness (-100 to 100) and colour (-5000 to 5000). **Set each of them to 0 before you create the automation:** a new number helper starts at its lowest value.
+2. Create three **Number** helpers: clicks (-200 to 200, step 1), brightness (-80 to 80, step 5) and colour (-3000 to 4500, step 250). As a slider, the last two also work on a dashboard. **Set each of them to 0 before you create the automation:** a new number helper starts at its lowest value.
 3. Create an automation from the **Tap Dial** blueprint. All rooms must have the same four limits in Adaptive Lighting; enter those limits in the blueprint as well, and change them there too if you ever change them.
 
 ## House modes

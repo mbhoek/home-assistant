@@ -100,13 +100,14 @@ const STYLE = `
   [data-channel="deep"] { --stream: #410cc1; }
   [data-channel="classics"] { --stream: #505050; }
   .volume { flex: 1; min-width: 0; margin-inline-end: 12px; display: flex; align-items: center; gap: 8px; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
-  /* The speaker icon makes way for the volume when it changes or when you point at the icon */
-  .speaker { flex: 0 0 20px; height: 36px; display: grid; place-items: center; }
+  /* The speaker icon switches the sound off and on, and makes way for the volume when it changes */
+  .speaker { flex: 0 0 20px; height: 36px; position: relative; display: grid; place-items: center; }
+  .speaker::after { content: ""; position: absolute; inset: -4px -6px -4px -12px; }
   .speaker > * { grid-area: 1 / 1; }
   .percent { visibility: hidden; margin: 0 -8px; font-size: 12px; font-weight: 500; color: var(--primary-text-color); }
   .muted { color: var(--primary-text-color); }
-  .adjusting .percent, .changed .percent, .speaker:hover .percent { visibility: visible; }
-  .adjusting ha-icon, .changed ha-icon, .speaker:hover ha-icon { visibility: hidden; }
+  .adjusting .percent, .changed .percent { visibility: visible; }
+  .adjusting ha-icon, .changed ha-icon { visibility: hidden; }
   input { flex: 1; min-width: 0; height: 36px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
   input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
     background: linear-gradient(to right, var(--active, var(--primary-color)) var(--level), var(--disabled-color, #6f6f6f) var(--level)); }
@@ -217,8 +218,8 @@ class JukeboxCard extends HTMLElement {
         <div class="body">
           <button class="info"><span class="title"></span><span class="artist"></span><span class="name"></span></button>
           <div class="controls">
-            <label class="volume"><span class="speaker"><ha-icon icon="mdi:volume-high"></ha-icon><span class="percent"></span></span>
-              <input type="range" min="0" max="100" step="5" aria-label="Volume"></label>
+            <div class="volume"><button class="speaker"><ha-icon icon="mdi:volume-high"></ha-icon><span class="percent"></span></button>
+              <input type="range" min="0" max="100" step="5" aria-label="Volume"></div>
             <button class="play"><ha-icon></ha-icon></button>
             <button class="next" aria-label="Next"><ha-icon icon="mdi:skip-next"></ha-icon></button>
           </div>
@@ -230,7 +231,7 @@ class JukeboxCard extends HTMLElement {
     const $ = (selector) => root.querySelector(selector);
     this._els = {
       card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), bars: $(".bars"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
-      playIcon: $(".play ha-icon"), volume: $("input"), speaker: $(".speaker ha-icon"), time: $(".time"), percent: $(".percent"),
+      playIcon: $(".play ha-icon"), volume: $("input"), mute: $(".speaker"), speaker: $(".speaker ha-icon"), time: $(".time"), percent: $(".percent"),
       next: $(".next"), start: $(".start"), dialog: $("dialog"),
     };
     const { img, play, volume, next } = this._els;
@@ -242,6 +243,7 @@ class JukeboxCard extends HTMLElement {
     for (const el of [$(".cover"), $(".info")]) el.addEventListener("click", () => this._moreInfo());
     play.addEventListener("click", () => this._press());
     next.addEventListener("click", () => this._call("media_next_track"));
+    this._els.mute.addEventListener("click", () => this._call("volume_mute", { is_volume_muted: !this._muted }));
     const { start, dialog } = this._els;
     start.addEventListener("click", () => this._choose());
     dialog.addEventListener("close", () => this._lockPage(false));
@@ -341,6 +343,9 @@ class JukeboxCard extends HTMLElement {
     const level = live?.attributes.volume_level;
     volume.disabled = off || level === undefined;
     const muted = !!live?.attributes.is_volume_muted;
+    this._muted = muted;
+    this._els.mute.setAttribute("aria-label", muted ? "Sound on" : "Mute");
+    this._els.mute.disabled = off || live?.attributes.is_volume_muted === undefined;
     this._els.speaker.setAttribute("icon", muted ? "mdi:volume-off" : "mdi:volume-high");
     this._els.speaker.classList.toggle("muted", muted);
     const percent = Math.round((level ?? 0) * 100);
