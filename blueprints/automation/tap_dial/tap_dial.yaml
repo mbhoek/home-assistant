@@ -213,14 +213,14 @@ blueprint:
                 - domain: input_number
         brightness_helper:
           name: Brightness helper
-          description: Number helper (input_number) from -100 to 100, step 1. How much brighter than automatic, 0 is automatic.
+          description: Number helper (input_number) from -100 to 100, step 1. How much brighter than automatic; set it to 0 for automatic.
           selector:
             entity:
               filter:
                 - domain: input_number
         color_helper:
           name: Colour helper
-          description: Number helper (input_number) from -5000 to 5000, step 1. How much cooler than automatic, 0 is automatic.
+          description: Number helper (input_number) from -5000 to 5000, step 1. How much cooler than automatic; set it to 0 for automatic.
           selector:
             entity:
               filter:
@@ -265,6 +265,14 @@ triggers:
     not_to: [unavailable, unknown]
     for:
       milliseconds: 250
+  # Changed by this automation, or from a dashboard
+  - trigger: state
+    id: shift
+    entity_id:
+      - !input brightness_helper
+      - !input color_helper
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown]
   - trigger: template
     id: lights_off
     value_template: "{{ t_lights | select('is_state', 'off') | list | count == t_lights | count }}"
@@ -276,7 +284,7 @@ triggers:
 # Presses that are still being held, and old events that come back after a reload, do not count
 conditions:
   - >
-    {{ trigger.id in ['clicks', 'lights_off', 'started']
+    {{ trigger.id in ['clicks', 'shift', 'lights_off', 'started']
        or ((trigger.id == 'turn' or trigger.to_state.attributes.event_type in ['short_release', 'long_press'])
            and (now() - (trigger.to_state.state | as_datetime(now()))).total_seconds() < 15) }}
 
@@ -317,6 +325,27 @@ actions:
       input: "{{ state_attr(speaker, 'source') in ['TV', 'Line-in'] }}"
       speakers: "{{ state_attr(speaker, 'group_members') or [speaker] }}"
   - choose:
+      - alias: Brightness or colour changed - move the limits of every room
+        conditions: "{{ trigger.id == 'shift' }}"
+        sequence:
+          - if: "{{ brightness == 0 and color == 0 }}"
+            then:
+              - action: adaptive_lighting.change_switch_settings
+                target:
+                  entity_id: "{{ al_switches }}"
+                data:
+                  use_defaults: configuration
+            else:
+              - action: adaptive_lighting.change_switch_settings
+                target:
+                  entity_id: "{{ al_switches }}"
+                data:
+                  min_brightness: "{{ [[min_brightness + brightness, 1] | max, 100] | min }}"
+                  max_brightness: "{{ [[max_brightness + brightness, 1] | max, 100] | min }}"
+                  min_color_temp: "{{ [[min_color_temp + color, 2000] | max, 6500] | min }}"
+                  max_color_temp: "{{ [[max_color_temp + color, 2000] | max, 6500] | min }}"
+          - stop: The light is up to date
+
       - alias: Turning - collect the clicks
         conditions: "{{ trigger.id == 'turn' }}"
         sequence:
@@ -464,8 +493,7 @@ actions:
           entity_id: "{{ clicks_helper }}"
         data:
           value: 0
-  - condition: template
-    value_template: "{{ new_brightness != brightness or new_color != color }}"
+  # The changed helpers start this automation again, which moves the limits
   - action: input_number.set_value
     target:
       entity_id: "{{ brightness_helper }}"
@@ -476,19 +504,3 @@ actions:
       entity_id: "{{ color_helper }}"
     data:
       value: "{{ new_color }}"
-  - if: "{{ new_brightness == 0 and new_color == 0 }}"
-    then:
-      - action: adaptive_lighting.change_switch_settings
-        target:
-          entity_id: "{{ al_switches }}"
-        data:
-          use_defaults: configuration
-    else:
-      - action: adaptive_lighting.change_switch_settings
-        target:
-          entity_id: "{{ al_switches }}"
-        data:
-          min_brightness: "{{ [[min_brightness + new_brightness, 1] | max, 100] | min }}"
-          max_brightness: "{{ [[max_brightness + new_brightness, 1] | max, 100] | min }}"
-          min_color_temp: "{{ [[min_color_temp + new_color, 2000] | max, 6500] | min }}"
-          max_color_temp: "{{ [[max_color_temp + new_color, 2000] | max, 6500] | min }}"

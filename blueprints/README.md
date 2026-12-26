@@ -105,6 +105,7 @@ A Hue Tap Dial for the light in the whole house and the music on one speaker. It
 | 4 | The dial controls the volume | Mute, or sound again |
 
 - **Light:** the dial moves the limits of every selected room up or down with `adaptive_lighting.change_switch_settings`. The light stays adaptive, only brighter or cooler than it would choose, also in rooms you switch on later. The settings of Adaptive Lighting itself do not change. Lamps under manual control keep their own setting.
+- **On a dashboard:** the brightness and colour helpers hold how far the light is from automatic. Set them to 0 from a badge or button to go back.
 - **Back to automatic:** with a long press, when the last of the selected lights goes off, and when Home Assistant starts. There is no fixed time.
 - **When turning does nothing for the light:** while all lights are off, during sleep mode, and at the end of the range.
 - **Without turning** for 10 seconds, the dial controls the brightness again.
