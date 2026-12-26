@@ -29,8 +29,6 @@
 
 const PLAYING = ["playing", "buffering"];
 const ACTIVE = [...PLAYING, "paused"];
-// The full card shows these without words
-const SEEN = ["playing", "paused"];
 const PAUSE = 1;
 const NEXT_TRACK = 32;
 // Endless streams and TV sound: there is no next track
@@ -314,9 +312,6 @@ class JukeboxCard extends HTMLElement {
     const shown = video ?? state;
     this._shown = shown?.entity_id;
     const player = this._config.name || attributes.friendly_name || this._config.entity;
-    const say = (of) => this._hass.formatEntityState(of);
-    // The low row and its icon already say that nothing plays, or the TV
-    const status = state && !input && state.state !== "idle" ? say(state) : "";
     const form = !idle ? "full" : input ? "input" : "idle";
     const before = this._form && this._form !== form && this._snapshot();
     const grows = !idle && this._form !== "full";
@@ -325,8 +320,8 @@ class JukeboxCard extends HTMLElement {
     this._els.card.classList.toggle("input", idle && !!input);
     this._els.coverIcon.setAttribute("icon", video ? INPUTS.TV : input ? INPUTS[input] : idle ? "mdi:speaker" : "mdi:music");
     const track = video ? this._episode(video.attributes) : this._track(content);
-    title.textContent = idle ? player : track.title || say(shown);
-    artist.textContent = (!this._waiting && track.artist) || "";
+    title.textContent = (!idle && track.title) || player;
+    artist.textContent = track.artist || "";
     this._els.start.hidden = off || !(this._hasFrisky || live.attributes.source_list?.length);
     if (off) this._els.dialog.close();
     // TV sound cannot be paused, a video only when its player allows it
@@ -359,10 +354,9 @@ class JukeboxCard extends HTMLElement {
     const id = attributes.media_content_id ?? "";
     this._els.next.hidden = !control;
     this._els.next.disabled = off || !!video || !(attributes.supported_features & NEXT_TRACK) || !id || ENDLESS.test(id);
-    const starting = this._waiting && (FRISKY_CHANNELS[this._waiting] ?? this._waiting);
-    name.textContent = starting ? (idle && input ? `${starting}…` : `Starting ${starting}…`)
-      : idle ? status : track.connecting || SEEN.includes(shown.state) ? player : `${player} · ${say(shown)}`;
-    const left = starting || idle || track.connecting ? undefined : this._left(shown);
+    // Without a title, the player's name is already on the first line
+    name.textContent = !idle && track.title ? player : "";
+    const left = this._waiting || idle || track.connecting ? undefined : this._left(shown);
     this._els.time.textContent = left ?? "";
     this._els.time.hidden = !left;
     this._tick(left !== undefined);
@@ -682,7 +676,7 @@ class JukeboxCard extends HTMLElement {
 
   _parse(title, artist, id) {
     // What Sonos says while a stream is starting
-    if (title?.startsWith("ZPSTR_")) return { title: "Connecting…", connecting: true };
+    if (title?.startsWith("ZPSTR_")) return { title: FRISKY_CHANNELS[FRISKY.exec(id)?.[1]], connecting: true };
     if (!title || !FRISKY.test(id)) return { title, artist };
     // Frisky puts its own name and a link around the names of the show and the artist
     const clean = (text = "") => text.split(" | ").filter((part) => !/frisky|tracklist/i.test(part)).join(" · ");

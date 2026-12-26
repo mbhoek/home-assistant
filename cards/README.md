@@ -54,9 +54,9 @@ override: input_boolean.office_override
 
 ## Jukebox (`jukebox-card.js`)
 
-The now playing card: one full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
+The now playing card: one full-width card per media player, with the cover, the title, the artist, the player's name, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
 
-- **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down on the cover, such as "3:12". Radio has no end, so it shows no time. The words "Playing" and "Paused" are left out, because the card already shows that; another status, such as "Buffering" or "Idle", is still shown. Next is greyed out for radio, which has no next track.
+- **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down on the cover, such as "3:12". Radio has no end, so it shows no time. There are no words for the status of the player. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
 - **Volume:** when it changes, also from another app or a button, the percentage takes the place of the speaker icon for 2 seconds. Tap the icon to mute the speaker, and again for sound; it is crossed out while the speaker is muted.
@@ -70,7 +70,7 @@ What you can tap:
 
 The card grows and shrinks with an animation, unless your device asks for reduced motion.
 
-After you choose something, the card stays as it is and says "Starting …" until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
+After you choose something, the card stays as it is until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
 
 With a `video` player, such as Plex on a TV that plays through the speaker, the card also shows what you watch: the episode with the series and its number below it (`Series · S04E03`), or the film with its year. Whatever is playing goes first; if both or neither play, the music does. The volume stays the speaker's. Play/pause controls the video if its player allows that, and is greyed out otherwise.
 
