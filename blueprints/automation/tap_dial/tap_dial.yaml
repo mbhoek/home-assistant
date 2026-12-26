@@ -19,11 +19,16 @@ blueprint:
 
     - 3, short: play or pause. Long: next track. The dial then controls the volume.
 
-    - 4, short: the dial controls the volume. Long: mute, or sound again.
+    - 4, short: starts the music you chose, or controls the volume when music
+    already plays. Long: mute, or sound again.
 
 
-    The dial controls the brightness again when it has not been used for a
-    while. Brightness and colour go back to automatic when the last of the
+    **Without a button**, the dial controls the volume while music plays, and
+    otherwise the brightness. It goes back to that when it has not been used for
+    a while.
+
+
+    Brightness and colour go back to automatic when the last of the
     lights goes off, and when Home Assistant starts.
   domain: automation
   homeassistant:
@@ -73,8 +78,8 @@ blueprint:
               min: 1
               max: 100
         fallback:
-          name: Back to brightness after
-          description: The dial controls the brightness again when it has not been turned for this long.
+          name: Forget the button after
+          description: When the dial has not been turned for this long, it controls the volume while music plays, and otherwise the brightness.
           default: 10
           selector:
             number:
@@ -176,6 +181,12 @@ blueprint:
             entity:
               filter:
                 - domain: media_player
+        start_music:
+          name: Music for button 4
+          description: Starts when you press button 4 while nothing plays, such as media-source://frisky/frisky. Leave it empty to start nothing.
+          default: ""
+          selector:
+            text: {}
         volume_step:
           name: Volume per click
           default: 5
@@ -188,6 +199,15 @@ blueprint:
           name: Most volume change at once
           description: The dial reports about once a second, so a fast turn arrives as one big step.
           default: 25
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+        max_start_volume:
+          name: Loudest volume to start with
+          description: Before the music starts, button 3 or 4 turns the speaker down to this volume when it is louder. You can turn it up afterwards.
+          default: 50
           selector:
             number:
               min: 1
@@ -308,6 +328,8 @@ variables:
   speaker: !input speaker
   volume_step: !input volume_step
   max_volume_change: !input max_volume_change
+  max_start_volume: !input max_start_volume
+  start_music: !input start_music
   mode_helper: !input mode_helper
   clicks_helper: !input clicks_helper
   brightness_helper: !input brightness_helper
@@ -324,6 +346,22 @@ actions:
       # TV and line-in sound cannot be paused or skipped
       input: "{{ state_attr(speaker, 'source') in ['TV', 'Line-in'] }}"
       speakers: "{{ state_attr(speaker, 'group_members') or [speaker] }}"
+      # What the dial does by itself: the volume while music plays, otherwise the brightness
+      default_mode: "{{ 'Volume' if not input and states(speaker) in ['playing', 'buffering'] else 'Brightness' }}"
+      starts: "{{ trigger.id == 'button_4' and not long and start_music != '' and not input and states(speaker) in ['paused', 'idle'] }}"
+  # Without continue_on_error: if this fails, the music does not start too loud
+  - if: "{{ starts or (trigger.id == 'button_3' and not input and states(speaker) in ['paused', 'idle']) }}"
+    then:
+      - repeat:
+          for_each: "{{ speakers }}"
+          sequence:
+            - if: "{{ state_attr(repeat.item, 'volume_level') | float(0) * 100 > max_start_volume }}"
+              then:
+                - action: media_player.volume_set
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    volume_level: "{{ max_start_volume / 100 }}"
   - choose:
       - alias: Brightness or colour changed - move the limits of every room
         conditions: "{{ trigger.id == 'shift' }}"
@@ -358,13 +396,13 @@ actions:
               clicks: >
                 {% set n = [(trigger.to_state.attributes.steps | default(0) / steps_per_click) | round(0) | int, 1] | max %}
                 {{ n if trigger.to_state.attributes.event_type == 'clock_wise' else -n }}
-          - if: "{{ as_timestamp(trigger.to_state.state) - used > fallback and not is_state(mode_helper, 'Brightness') }}"
+          - if: "{{ as_timestamp(trigger.to_state.state) - used > fallback and not is_state(mode_helper, default_mode) }}"
             then:
               - action: input_select.select_option
                 target:
                   entity_id: "{{ mode_helper }}"
                 data:
-                  option: Brightness
+                  option: "{{ default_mode }}"
           - action: input_number.set_value
             target:
               entity_id: "{{ clicks_helper }}"
@@ -387,6 +425,14 @@ actions:
                   entity_id: "{{ speakers }}"
                 data:
                   is_volume_muted: "{{ not state_attr(speaker, 'is_volume_muted') }}"
+          - if: "{{ starts }}"
+            then:
+              - action: media_player.play_media
+                target:
+                  entity_id: "{{ speaker }}"
+                data:
+                  media_content_id: "{{ start_music }}"
+                  media_content_type: music
 
       - alias: Button 3 - play, pause or next track
         conditions: "{{ trigger.id == 'button_3' }}"

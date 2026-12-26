@@ -102,14 +102,15 @@ A Hue Tap Dial for the light in the whole house and the music on one speaker. It
 | 1 | The dial controls the brightness | Brightness back to automatic |
 | 2 | The dial controls the colour, warm to cool | Colour back to automatic |
 | 3 | Play or pause; the dial then controls the volume | Next track (not for radio) |
-| 4 | The dial controls the volume | Mute, or sound again |
+| 4 | Start the music you chose; if music already plays, the dial controls the volume | Mute, or sound again |
 
 - **Light:** the dial moves the limits of every selected room up or down with `adaptive_lighting.change_switch_settings`. The light stays adaptive, only brighter or cooler than it would choose, also in rooms you switch on later. The settings of Adaptive Lighting itself do not change. Lamps under manual control keep their own setting.
 - **On a dashboard:** the brightness and colour helpers hold how far the light is from automatic. Set them to 0 from a badge or button to go back.
 - **Back to automatic:** with a long press, when the last of the selected lights goes off, and when Home Assistant starts. There is no fixed time.
 - **When turning does nothing for the light:** while all lights are off, during sleep mode, and at the end of the range.
-- **Without turning** for 10 seconds, the dial controls the brightness again.
+- **Without a button:** the dial controls the volume while music plays, and otherwise the brightness. It goes back to that after 10 seconds without turning. TV sound does not count as music.
 - **The Hue bridge reports about once a second**, so the light and the volume follow in steps. The volume changes by at most 25% per report.
+- **Music never starts too loud:** before the music starts, button 3 or 4 turns the speaker down to 50% if it is louder. You can turn it up afterwards.
 
 Setup:
 
