@@ -43,6 +43,8 @@ const IDLE_MS = 60000;
 // While you move the slider: the time between two volumes, and how long the speaker gets to report the last one
 const VOLUME_MS = 200;
 const VOLUME_SETTLE_MS = 2000;
+// How long the volume stays in view after it changed, also from somewhere else
+const VOLUME_SHOWN_MS = 2000;
 const MORPH_MS = 500;
 // A cover that is there sooner comes from the browser's cache and does not fade in
 const CACHED_MS = 250;
@@ -68,6 +70,9 @@ const STYLE = `
   .bars i:nth-child(1) { animation-delay: -0.5s; }
   .bars i:nth-child(2) { transform: scaleY(1); animation-duration: 0.7s; }
   .bars i:nth-child(3) { transform: scaleY(0.7); animation-duration: 1.1s; animation-delay: -0.8s; }
+  /* The time left of something with an end */
+  .time { position: absolute; right: 6px; bottom: 6px; height: 22px; padding: 0 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); color: #fff;
+    font-size: 12px; font-weight: 500; line-height: 22px; font-variant-numeric: tabular-nums; }
   @keyframes bar { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 6px 7px 16px; }
   /* The title, and below it the artist, which gives way to the player and its status */
@@ -95,13 +100,13 @@ const STYLE = `
   [data-channel="deep"] { --stream: #410cc1; }
   [data-channel="classics"] { --stream: #505050; }
   .volume { flex: 1; min-width: 0; margin-inline-end: 12px; display: flex; align-items: center; gap: 8px; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
-  /* The speaker icon makes way for the volume while you adjust it or point at the icon */
+  /* The speaker icon makes way for the volume when it changes or when you point at the icon */
   .speaker { flex: 0 0 20px; height: 36px; display: grid; place-items: center; }
   .speaker > * { grid-area: 1 / 1; }
   .percent { visibility: hidden; margin: 0 -8px; font-size: 12px; font-weight: 500; color: var(--primary-text-color); }
   .muted { color: var(--primary-text-color); }
-  .adjusting .percent, .speaker:hover .percent { visibility: visible; }
-  .adjusting ha-icon, .speaker:hover ha-icon { visibility: hidden; }
+  .adjusting .percent, .changed .percent, .speaker:hover .percent { visibility: visible; }
+  .adjusting ha-icon, .changed ha-icon, .speaker:hover ha-icon { visibility: hidden; }
   input { flex: 1; min-width: 0; height: 36px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
   input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
     background: linear-gradient(to right, var(--active, var(--primary-color)) var(--level), var(--disabled-color, #6f6f6f) var(--level)); }
@@ -208,7 +213,7 @@ class JukeboxCard extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${STYLE}</style>
       <ha-card><div class="main">
-        <button class="cover" tabindex="-1" aria-hidden="true"><ha-icon></ha-icon><img alt="" hidden><span class="bars" hidden><i></i><i></i><i></i></span></button>
+        <button class="cover" tabindex="-1" aria-hidden="true"><ha-icon></ha-icon><img alt="" hidden><span class="bars" hidden><i></i><i></i><i></i></span><span class="time" hidden></span></button>
         <div class="body">
           <button class="info"><span class="title"></span><span class="artist"></span><span class="name"></span></button>
           <div class="controls">
@@ -225,7 +230,7 @@ class JukeboxCard extends HTMLElement {
     const $ = (selector) => root.querySelector(selector);
     this._els = {
       card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), bars: $(".bars"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
-      playIcon: $(".play ha-icon"), volume: $("input"), speaker: $(".speaker ha-icon"), percent: $(".percent"),
+      playIcon: $(".play ha-icon"), volume: $("input"), speaker: $(".speaker ha-icon"), time: $(".time"), percent: $(".percent"),
       next: $(".next"), start: $(".start"), dialog: $("dialog"),
     };
     const { img, play, volume, next } = this._els;
@@ -341,7 +346,8 @@ class JukeboxCard extends HTMLElement {
     const percent = Math.round((level ?? 0) * 100);
     // The speaker still reports the volumes from during the move for a moment
     if (percent === this._sent) this._sent = undefined;
-    if (!this._dragging && this._sent === undefined) this._level(percent);
+    if (level === undefined) this._shownLevel = undefined;
+    else if (!this._dragging && this._sent === undefined) this._level(percent);
     // The low row has no cover
     if (!idle) this._cover(video?.attributes ?? content, grows);
 
@@ -350,12 +356,15 @@ class JukeboxCard extends HTMLElement {
     this._els.next.disabled = off || !!video || !(attributes.supported_features & NEXT_TRACK) || !id || ENDLESS.test(id);
     const starting = this._waiting && (FRISKY_CHANNELS[this._waiting] ?? this._waiting);
     name.textContent = starting ? (idle && input ? `${starting}…` : `Starting ${starting}…`)
-      : idle ? status : track.connecting || (!this._left(shown) && SEEN.includes(shown.state)) ? player : `${player} · ${this._left(shown) ?? say(shown)}`;
-    this._tick(!starting && !idle && !track.connecting && this._left(shown) !== undefined);
+      : idle ? status : track.connecting || SEEN.includes(shown.state) ? player : `${player} · ${say(shown)}`;
+    const left = starting || idle || track.connecting ? undefined : this._left(shown);
+    this._els.time.textContent = left ?? "";
+    this._els.time.hidden = !left;
+    this._tick(left !== undefined);
     if (before) this._morph(before);
   }
 
-  /** "3:12 left" while something with an end plays: the pause button already says that it plays. */
+  /** "3:12", the time left, while something with an end plays. */
   _left({ state, attributes }) {
     const { media_duration: duration, media_position: position, media_position_updated_at: updated, media_content_id: id } = attributes;
     if (state !== "playing" || !(duration > 0) || position == null || !updated || ENDLESS.test(id)) return undefined;
@@ -366,7 +375,7 @@ class JukeboxCard extends HTMLElement {
     const two = (number) => String(number).padStart(2, "0");
     const hours = Math.floor(left / 3600);
     const minutes = Math.floor(left / 60) % 60;
-    return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(left % 60)} left`;
+    return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(left % 60)}`;
   }
 
   /** Counts down between the updates of the player. */
@@ -632,6 +641,14 @@ class JukeboxCard extends HTMLElement {
 
   _level(value) {
     const { volume, percent } = this._els;
+    // Not for the volume the card starts with
+    if (this._shownLevel !== undefined && this._shownLevel !== Number(value)) {
+      const { classList } = volume.parentElement;
+      classList.add("changed");
+      clearTimeout(this._changedTimer);
+      this._changedTimer = setTimeout(() => classList.remove("changed"), VOLUME_SHOWN_MS);
+    }
+    this._shownLevel = Number(value);
     percent.textContent = `${value}%`;
     volume.value = value;
     // The slider rounds to its own steps
