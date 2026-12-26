@@ -56,7 +56,7 @@ override: input_boolean.office_override
 
 The now playing card: one full-width card per media player, with the cover, the title, the artist, the player's name and status, volume in steps of 5%, play/pause, next and a panel to choose music from. Made for Sonos, but it uses only Home Assistant's own media player actions. The card follows the player's status, and the controls keep their column when it changes form:
 
-- **Playing or paused:** the full card. While something with an end plays, the time left counts down in place of the word "Playing", such as "Living room · 3:12 left". Radio has no end, so it keeps the word. Next is greyed out for radio, which has no next track.
+- **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down after the name of the player, such as "Living room · 3:12 left". Radio has no end, so it shows only the name. The words "Playing" and "Paused" are left out, because the card already shows that; another status, such as "Buffering" or "Idle", is still shown. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
 - **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
 

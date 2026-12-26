@@ -29,6 +29,8 @@
 
 const PLAYING = ["playing", "buffering"];
 const ACTIVE = [...PLAYING, "paused"];
+// The full card shows these without words
+const SEEN = ["playing", "paused"];
 const PAUSE = 1;
 const NEXT_TRACK = 32;
 // Endless streams and TV sound: there is no next track
@@ -58,7 +60,15 @@ const STYLE = `
   button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .cover { flex: 0 0 96px; position: relative; overflow: hidden; display: grid; place-items: center;
     background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 40px; }
-  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter 0.3s; }
+  /* The bars move while it plays, also without a cover */
+  .bars { position: absolute; left: 6px; bottom: 6px; display: flex; align-items: flex-end; gap: 2px; box-sizing: border-box; width: 24px; height: 22px; padding: 5px;
+    border-radius: 6px; background: rgba(0, 0, 0, 0.6); }
+  .bars i { flex: 1; height: 100%; border-radius: 1px; background: #fff; transform-origin: bottom; transform: scaleY(0.5); animation: bar 0.9s ease-in-out infinite alternate; }
+  .bars i:nth-child(1) { animation-delay: -0.5s; }
+  .bars i:nth-child(2) { transform: scaleY(1); animation-duration: 0.7s; }
+  .bars i:nth-child(3) { transform: scaleY(0.7); animation-duration: 1.1s; animation-delay: -0.8s; }
+  @keyframes bar { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 6px 7px 16px; }
   /* The title, and below it the artist, which gives way to the player and its status */
   .info { display: grid; grid-template-columns: minmax(0, auto) max-content minmax(0, 1fr); width: calc(100% - 48px); text-align: start; }
@@ -72,6 +82,12 @@ const STYLE = `
   .play { flex: 0 0 36px; height: 36px; margin: 0 4px; position: relative; border-radius: 50%; display: grid; place-items: center;
     background: var(--primary-color); color: var(--text-primary-color, #fff); --mdc-icon-size: 22px; }
   .play::after { content: ""; position: absolute; inset: -4px; }
+  /* Full colour means that it plays. A paused card is grey, with its controls in soft blue: grey ones look disabled */
+  .quiet { --active: color-mix(in srgb, var(--primary-color) 55%, var(--card-background-color, #1c1c1c)); }
+  .quiet .cover img { filter: grayscale(1) opacity(0.5); }
+  .quiet .cover:has(img:not([hidden])) ha-icon { visibility: hidden; }
+  .quiet .title, .quiet .artist { color: var(--secondary-text-color); }
+  .quiet .play { background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); }
   .next { flex: 0 0 44px; height: 36px; display: grid; place-items: center; --mdc-icon-size: 28px; }
   /* The colours Frisky uses for its streams */
   [data-channel="frisky"] { --stream: #ff0058; }
@@ -87,11 +103,11 @@ const STYLE = `
   .adjusting ha-icon, .speaker:hover ha-icon { visibility: hidden; }
   input { flex: 1; min-width: 0; height: 36px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
   input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
-    background: linear-gradient(to right, var(--primary-color) var(--level), var(--disabled-color, #6f6f6f) var(--level)); }
-  input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--primary-color); }
+    background: linear-gradient(to right, var(--active, var(--primary-color)) var(--level), var(--disabled-color, #6f6f6f) var(--level)); }
+  input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--active, var(--primary-color)); }
   input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--disabled-color, #6f6f6f); }
-  input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--primary-color); }
-  input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--primary-color); }
+  input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--active, var(--primary-color)); }
+  input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--active, var(--primary-color)); }
   [disabled] { opacity: 0.4; cursor: default; }
   .start { position: absolute; top: 5px; inset-inline-end: 6px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
     --mdc-icon-size: 26px; }
@@ -124,7 +140,7 @@ const STYLE = `
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
   @media (min-width: 600px) { dialog { margin: auto; border-radius: 24px; } }
-  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog[open], .bars i { animation: none; } }
   .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 8px 8px 4px 16px;
     background: inherit; font-size: 18px; font-weight: 500; outline: none; }
   .close { width: 44px; height: 44px; display: grid; place-items: center; color: var(--secondary-text-color); }
@@ -191,7 +207,7 @@ class JukeboxCard extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${STYLE}</style>
       <ha-card><div class="main">
-        <button class="cover" tabindex="-1" aria-hidden="true"><ha-icon></ha-icon><img alt="" hidden></button>
+        <button class="cover" tabindex="-1" aria-hidden="true"><ha-icon></ha-icon><img alt="" hidden><span class="bars" hidden><i></i><i></i><i></i></span></button>
         <div class="body">
           <button class="info"><span class="title"></span><span class="artist"></span><span class="name"></span></button>
           <div class="controls">
@@ -207,7 +223,7 @@ class JukeboxCard extends HTMLElement {
       <dialog aria-label="Choose music"></dialog>`;
     const $ = (selector) => root.querySelector(selector);
     this._els = {
-      card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
+      card: $("ha-card"), main: $(".main"), cover: $(".cover"), info: $(".info"), coverIcon: $(".cover ha-icon"), img: $("img"), bars: $(".bars"), title: $(".title"), artist: $(".artist"), name: $(".name"), play: $(".play"),
       playIcon: $(".play ha-icon"), volume: $("input"), percent: $(".percent"),
       next: $(".next"), start: $(".start"), dialog: $("dialog"),
     };
@@ -308,6 +324,8 @@ class JukeboxCard extends HTMLElement {
     // TV sound cannot be paused, a video only when its player allows it
     const control = !!video || !input;
     const runs = PLAYING.includes(shown?.state);
+    this._els.card.classList.toggle("quiet", !idle && !runs);
+    this._els.bars.hidden = idle || !runs;
     // An unavailable speaker can do nothing: no buttons, and no room kept for them
     play.hidden = off || !control;
     this._els.card.classList.toggle("bare", this._els.start.hidden);
@@ -328,7 +346,7 @@ class JukeboxCard extends HTMLElement {
     this._els.next.disabled = off || !!video || !(attributes.supported_features & NEXT_TRACK) || !id || ENDLESS.test(id);
     const starting = this._waiting && (FRISKY_CHANNELS[this._waiting] ?? this._waiting);
     name.textContent = starting ? (idle && input ? `${starting}…` : `Starting ${starting}…`)
-      : idle ? status : track.connecting ? player : `${player} · ${this._left(shown) ?? say(shown)}`;
+      : idle ? status : track.connecting || (!this._left(shown) && SEEN.includes(shown.state)) ? player : `${player} · ${this._left(shown) ?? say(shown)}`;
     this._tick(!starting && !idle && !track.connecting && this._left(shown) !== undefined);
     if (before) this._morph(before);
   }
