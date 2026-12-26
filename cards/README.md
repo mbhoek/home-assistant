@@ -58,7 +58,10 @@ The now playing card: one full-width card per media player, with the cover, the 
 
 - **Playing or paused:** the full card. Full colour means that it plays, and small bars move on the cover. A paused card is grey, with the volume and the play button in a softer colour. While something with an end plays, the time left counts down on the cover, such as "3:12". Radio has no end, so it shows no time. There are no words for the status of the player. Next is greyed out for radio, which has no next track.
 - **Idle:** the full card stays for a minute with what played last, then it shrinks to one row as tall as a tile, with play and the panel. Sonos reports radio that you stop as idle, and other music as paused.
-- **TV or line-in sound:** the same low row with the volume, because this sound cannot be paused.
+- **TV or line-in sound:** the same low row with a coloured icon and the volume, because this sound cannot be paused.
+- **Starting:** a ring turns around the play button from the moment you press play or choose music until it plays. The TV row gets a play button for that time.
+- **Did not start:** after an error, or after 15 seconds without music, the ring turns red, blinks three times and stays for 10 seconds. Press the button to try again. The card only knows this for music that you start on the card itself.
+- **Unavailable:** a dimmed low row with a crossed-out speaker and no buttons.
 - **Volume:** when it changes, also from another app or a button, the percentage takes the place of the speaker icon for 2 seconds. Tap the icon to mute the speaker, and again for sound; it is crossed out while the speaker is muted.
 
 What you can tap:
@@ -70,7 +73,7 @@ What you can tap:
 
 The card grows and shrinks with an animation, unless your device asks for reduced motion.
 
-After you choose something, the card stays as it is until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
+After you choose something, the card stays as it is, with the turning ring, until the new music plays. The covers in the panel come straight from Frisky and the music service, as in Home Assistant's media browser.
 
 With a `video` player, such as Plex on a TV that plays through the speaker, the card also shows what you watch: the episode with the series and its number below it (`Series · S04E03`), or the film with its year. Whatever is playing goes first; if both or neither play, the music does. The volume stays the speaker's. Play/pause controls the video if its player allows that, and is greyed out otherwise.
 

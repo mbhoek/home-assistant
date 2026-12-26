@@ -36,6 +36,8 @@ const ENDLESS = /^(x-rincon-mp3radio|x-sonosapi-stream|hls-radio|x-sonos-htastre
 const FRISKY = /stream\.(\w+)\.friskyradio\.com/;
 const FRISKY_CHANNELS = { frisky: "Frisky", chill: "Chill", deep: "Deep", classics: "Classics" };
 const SWITCH_MS = 15000;
+// How long the play button shows that the music did not start
+const FAILED_MS = 10000;
 // How long the full card stays after the player became idle
 const IDLE_MS = 60000;
 // While you move the slider: the time between two volumes, and how long the speaker gets to report the last one
@@ -91,6 +93,16 @@ const STYLE = `
   .quiet .cover:has(img:not([hidden])) ha-icon { visibility: hidden; }
   .quiet .title, .quiet .artist { color: var(--secondary-text-color); }
   .quiet .play { background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); }
+  /* A ring turns around the play button until the music plays */
+  .busy::before { content: ""; position: absolute; inset: -4px; border: 2px solid transparent; border-top-color: var(--primary-color); border-right-color: var(--primary-color);
+    border-radius: 50%; animation: turn 0.9s linear infinite; }
+  /* A ring in the error colour when it did not start: it blinks three times and then stays */
+  .failed::before { content: ""; position: absolute; inset: -4px; border: 2px solid var(--error-color, #db4437); border-radius: 50%;
+    animation: blink 0.6s ease-in-out 3; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes turn { to { transform: rotate(1turn); } }
+  /* A speaker that cannot be reached */
+  .off .cover, .off .body { opacity: 0.45; }
   .next { flex: 0 0 44px; height: 36px; display: grid; place-items: center; --mdc-icon-size: 28px; }
   /* The colours Frisky uses for its streams */
   [data-channel="frisky"] { --stream: #ff0058; }
@@ -125,7 +137,9 @@ const STYLE = `
   .idle .info { display: block; flex: 1; min-width: 0; }
   .idle .title { width: auto; font-size: 14px; line-height: 20px; }
   .idle .name { line-height: 16px; }
-  /* A status does not move the volume */
+  /* The TV or line-in is on: in colour, like music that plays */
+  .input .cover { background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); }
+  /* A long name does not move the volume */
   .input .info { flex: 0 0 auto; width: auto; min-width: 84px; max-width: 45%; }
   .input .name { width: 0; min-width: 100%; }
   .input .controls { flex: 1; min-width: 0; }
@@ -145,7 +159,7 @@ const STYLE = `
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
   @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
   @media (min-width: 600px) { dialog { margin: auto; border-radius: 24px; } }
-  @media (prefers-reduced-motion: reduce) { dialog[open], .bars i { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog[open], .bars i, .busy::before, .failed::before { animation: none; } .busy::before { border-color: var(--primary-color); } }
   .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 8px 8px 4px 16px;
     background: inherit; font-size: 18px; font-weight: 500; outline: none; }
   .close { width: 44px; height: 44px; display: grid; place-items: center; color: var(--secondary-text-color); }
@@ -270,8 +284,30 @@ class JukeboxCard extends HTMLElement {
   }
 
   _press() {
+    // The TV still plays until the music starts
+    if (this._waiting && this._form === "input") return;
+    if (this._retry) return this._retry();
+    this._waiting = this._failed = undefined;
+    clearTimeout(this._pressTimer);
+    this._pressed = this._shown === this._config.entity && !PLAYING.includes(this._state?.state);
+    const failed = () => this._pressed && this._fail(() => this._press());
+    if (this._pressed) this._pressTimer = setTimeout(failed, SWITCH_MS);
+    this._render();
+    this._call("media_play_pause", {}, this._shown).catch(failed);
+  }
+
+  /** The music did not start: the play button shows it for a while, and tries again when you press it. */
+  _fail(again) {
     this._waiting = undefined;
-    this._call("media_play_pause", {}, this._shown);
+    this._pressed = false;
+    const { state, attributes } = this._state ?? {};
+    this._failed = { again, played: PLAYING.includes(state) && attributes.media_content_id };
+    clearTimeout(this._failTimer);
+    this._failTimer = setTimeout(() => {
+      this._failed = undefined;
+      this._render();
+    }, FAILED_MS);
+    this._render();
   }
 
   _pick(channel, source) {
@@ -318,7 +354,7 @@ class JukeboxCard extends HTMLElement {
     this._form = form;
     this._els.card.classList.toggle("idle", idle);
     this._els.card.classList.toggle("input", idle && !!input);
-    this._els.coverIcon.setAttribute("icon", video ? INPUTS.TV : input ? INPUTS[input] : idle ? "mdi:speaker" : "mdi:music");
+    this._els.coverIcon.setAttribute("icon", video ? INPUTS.TV : input ? INPUTS[input] : idle ? (off ? "mdi:speaker-off" : "mdi:speaker") : "mdi:music");
     const track = video ? this._episode(video.attributes) : this._track(content);
     title.textContent = (!idle && track.title) || player;
     artist.textContent = track.artist || "";
@@ -329,11 +365,25 @@ class JukeboxCard extends HTMLElement {
     const runs = PLAYING.includes(shown?.state);
     this._els.card.classList.toggle("quiet", !idle && !runs);
     this._els.bars.hidden = idle || !runs;
-    // An unavailable speaker can do nothing: no buttons, and no room kept for them
-    play.hidden = off || !control;
+    if (off || PLAYING.includes(live.state)) this._pressed = false;
+    const busy = !off && !!(this._waiting || this._pressed || track.connecting);
+    play.classList.toggle("busy", busy);
+    // It may still have started, only late
+    if (off || (PLAYING.includes(live.state) && live.attributes.media_content_id !== this._failed?.played)) this._failed = undefined;
+    const failed = !busy && !!this._failed;
+    play.classList.toggle("failed", failed);
+    this._retry = failed && !(runs && control) ? () => {
+      const { again } = this._failed;
+      this._failed = this._retry = undefined;
+      again();
+    } : undefined;
+    // An unavailable speaker can do nothing: no buttons, and no room kept for them.
+    // The TV gets the play button only while music starts, or when that failed
+    play.hidden = off || !(control || busy || failed);
     this._els.card.classList.toggle("bare", this._els.start.hidden);
-    playIcon.setAttribute("icon", runs ? "mdi:pause" : "mdi:play");
-    play.setAttribute("aria-label", runs ? "Pause" : "Play");
+    this._els.card.classList.toggle("off", off);
+    playIcon.setAttribute("icon", runs && control ? "mdi:pause" : "mdi:play");
+    play.setAttribute("aria-label", runs && control ? "Pause" : failed ? "Try again" : "Play");
     play.disabled = off || (!!video && !(video.attributes.supported_features & PAUSE));
     const level = live?.attributes.volume_level;
     volume.disabled = off || level === undefined;
@@ -602,14 +652,13 @@ class JukeboxCard extends HTMLElement {
   _wait(what, start) {
     if (!this._waiting) this._held = this._state;
     this._waiting = what;
+    this._failed = this._retry = undefined;
     this._before = ACTIVE.includes(this._state?.state) ? this._state.attributes.media_content_id : undefined;
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => {
-      this._waiting = undefined;
-      this._render();
-    }, SWITCH_MS);
+    const failed = () => this._waiting === what && this._fail(() => this._wait(what, start));
+    this._timer = setTimeout(failed, SWITCH_MS);
     this._render();
-    start();
+    start().catch(failed);
   }
 
   /** The volume follows the slider while you move it, but no faster than a speaker keeps up with. */
