@@ -6,15 +6,16 @@ blueprint:
     sensor turns it on when you get into bed, but only from Home, so it never
     overrides another mode such as Away, and by default only while the sun is
     below the horizon. Night Mode ends once you have been out of bed for the wake
-    window, so a toilet trip does not end it. Turning on one of the wake lights
-    while you are out of bed ends it immediately. Selecting another option
-    yourself also ends Night Mode.
+    window, so a toilet trip does not end it. Being out of bed with one of the
+    wake lights on ends it immediately, whichever came first. Selecting another
+    option yourself also ends Night Mode.
 
 
     When Night Mode turns on, the selected Adaptive Lighting sleep-mode
-    switches are enabled and the selected lights are turned off. The lights are
-    turned off again when you go back to bed during the night, after the same
-    delay. When Night Mode turns off, the sleep-mode switches are disabled.
+    switches are enabled at once. The selected lights go off after the lights
+    off delay, if Night Mode is still on. The same happens when you go back to
+    bed during the night. When Night Mode turns off, the sleep-mode switches are
+    disabled.
   domain: automation
   homeassistant:
     min_version: 2024.10.0
@@ -91,9 +92,9 @@ blueprint:
         wake_lights:
           name: Wake lights (optional)
           description: >
-            Turning on one of these lights while you are out of bed ends Night
-            Mode immediately, however it is turned on. Turning it on while the
-            sensor still reports you in bed does not count.
+            Night Mode ends immediately when you turn on one of these lights
+            while out of bed, or get out of bed while one of them is on. While
+            the sensor reports you in bed, Night Mode stays on.
           default: []
           selector:
             entity:
@@ -128,13 +129,26 @@ blueprint:
               multiple: true
         lights_to_turn_off:
           name: Lights to turn off
-          description: Select the household lights to switch off when Night Mode turns on.
+          description: Select the household lights to switch off after Night Mode turns on.
           default: []
           selector:
             entity:
               filter:
                 - domain: light
               multiple: true
+        lights_off_delay:
+          name: Lights off delay
+          description: >
+            How long after Night Mode turns on, or after you get back into bed
+            during Night Mode, the lights go off; 0 is immediately. Leaving
+            Night Mode cancels it.
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 1
+              unit_of_measurement: min
 
 mode: queued
 
@@ -174,10 +188,34 @@ triggers:
     entity_id: !input wake_lights
     from: "off"
     to: "on"
+  # State triggers, not one template: selecting Sleep yourself while out of bed
+  # with a wake light on must not end Night Mode at once.
+  - trigger: state
+    id: out_of_bed
+    entity_id: !input in_bed_sensor
+    from: "on"
+    to: "off"
   - trigger: state
     id: night_mode_on
     entity_id: !input house_mode_helper
     to: !input sleep_option
+  # Night Mode on for the lights off delay, continuously.
+  - trigger: state
+    id: lights_off
+    entity_id: !input house_mode_helper
+    to: !input sleep_option
+    for:
+      minutes: !input lights_off_delay
+  # In bed during Night Mode for the lights off delay. Also fires when getting
+  # into bed started Night Mode; the action leaves that one to lights_off.
+  - trigger: template
+    id: back_in_bed
+    value_template: >
+      {{ is_state(bed_entity, 'on')
+         and not (guest_entity is string and is_state(guest_entity, 'on'))
+         and is_state(house_mode_entity, sleep_option) }}
+    for:
+      minutes: !input lights_off_delay
   - trigger: state
     id: night_mode_off
     entity_id: !input house_mode_helper
@@ -191,6 +229,8 @@ variables:
   bed_entity: !input in_bed_sensor
   sleep_switches: !input adaptive_lighting_sleep_switches
   lights_to_turn_off: !input lights_to_turn_off
+  in_wake_lights: !input wake_lights
+  wake_lights: "{{ [in_wake_lights] if in_wake_lights is string else in_wake_lights }}"
 
 actions:
   - choose:
@@ -204,9 +244,12 @@ actions:
             data:
               option: !input sleep_option
 
-      - alias: Out of bed and wake window over or wake light on - leave Night Mode
+      - alias: Out of bed, and wake window over or a wake light on - leave Night Mode
         conditions:
-          - "{{ trigger.id in ['wake_timeout', 'wake_light'] }}"
+          - >
+            {{ trigger.id == 'wake_timeout'
+               or (trigger.id in ['wake_light', 'out_of_bed']
+                   and wake_lights | select('is_state', 'on') | list | count > 0) }}
           - "{{ is_state(house_mode_entity, sleep_option) and is_state(bed_entity, 'off') }}"
         sequence:
           - action: input_select.select_option
@@ -215,7 +258,7 @@ actions:
             data:
               option: !input home_option
 
-      - alias: Night Mode enabled - set sleep lighting and turn off lights
+      - alias: Night Mode enabled - set sleep lighting
         conditions:
           - "{{ trigger.id == 'night_mode_on' }}"
         sequence:
@@ -224,16 +267,14 @@ actions:
               - action: switch.turn_on
                 target:
                   entity_id: "{{ sleep_switches }}"
-          - if: "{{ lights_to_turn_off | count > 0 }}"
-            then:
-              - action: light.turn_off
-                target:
-                  entity_id: "{{ lights_to_turn_off }}"
 
-      - alias: Back in bed during Night Mode - turn off lights
+      - alias: Lights off delay over, or back in bed during Night Mode - turn off lights
         conditions:
-          - "{{ trigger.id == 'in_bed' and is_state(house_mode_entity, sleep_option) }}"
-          - "{{ lights_to_turn_off | count > 0 }}"
+          - "{{ is_state(house_mode_entity, sleep_option) and lights_to_turn_off | count > 0 }}"
+          - >
+            {{ trigger.id == 'lights_off'
+               or (trigger.id == 'back_in_bed'
+                   and states[bed_entity].last_changed > states[house_mode_entity].last_changed) }}
         sequence:
           - action: light.turn_off
             target:
