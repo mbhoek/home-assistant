@@ -52,6 +52,29 @@ Notes from setting up a Stream Deck + with the
 {"volume_level": "{% raw %}{{ [[(state_attr('media_player.example', 'volume_level') | float(0)) + ({% endraw %}{{ ticks }}{% raw %} * 0.05), 0] | max, 1] | min }}{% endraw %}"}
 ```
 
+## Samsung Frame TV and Apple TV
+
+Notes from a 2022 Frame with the
+[SamsungTV Smart](https://github.com/TheFab21/ha-samsungtv-smart) integration
+(9.20.4), local only, with IP Control paired.
+
+- Art mode and off are two switches: turn on the Art mode switch for art, turn
+  off the power switch to really turn the TV off.
+- The HDMI inputs were not listed by themselves. Add them under **Configure**,
+  **Show Advanced Options**, **Source list**, for example `Console: IP_HDMI4`.
+  The TV refuses an input with nothing connected to it.
+- Reload the integration after renaming its entities. Until then the power,
+  source and remote entities can stay unavailable.
+- The "Brightness sensor" setting appears to be the TV's Night Mode, which turns
+  the TV off in a dark room. Art mode also dimmed by itself with it off.
+
+For the Apple TV integration:
+
+- Check the model when you add it. A Sonos speaker with AirPlay can be offered
+  too, under the same room name, and then only ever says "idle".
+- It reports the app that is playing something, not the app on the screen.
+- With the sound on a soundbar, use the volume of the soundbar instead.
+
 ## Made with AI
 
 Most of this repository was written with heavy use of AI assistants, mainly
