@@ -35,6 +35,23 @@ The plugin adds no tools of its own. Spook's MCP tools come from Home Assistant:
 they need the Spook integration, Home Assistant 2026.11 or later, an
 administrator account, and an MCP server that serves the **Home Assistant** API.
 
+## Stream Deck +
+
+Notes from setting up a Stream Deck + with the
+[Home Assistant plugin](https://github.com/cgiesche/streamdeck-homeassistant)
+(3.9). The profile itself is not in this repository.
+
+- Room keys press the same `input_button` helper as the dashboard, so the
+  [room lighting](blueprints/README.md) blueprint decides what happens.
+- The plugin fills in `{{ }}` in the service data itself. Put a template for
+  Home Assistant between `{% raw %}` and `{% endraw %}`.
+- `rotationPercent` runs from 0 to 100, but `volume_level` from 0 to 1. Use
+  `ticks` for a volume dial, here with 5% per click:
+
+```text
+{"volume_level": "{% raw %}{{ [[(state_attr('media_player.example', 'volume_level') | float(0)) + ({% endraw %}{{ ticks }}{% raw %} * 0.05), 0] | max, 1] | min }}{% endraw %}"}
+```
+
 ## Made with AI
 
 Most of this repository was written with heavy use of AI assistants, mainly
