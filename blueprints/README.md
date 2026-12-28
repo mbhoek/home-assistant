@@ -86,6 +86,7 @@ Companion to the [Jukebox card's Party Mode](../cards/README.md#party-mode), for
 - **Volumes back:** when the party ends, also in the Sonos app, every speaker returns to its volume from before the party after about 3 seconds. A speaker that is unavailable at that moment keeps the party volume.
 - **Late speakers:** a speaker that comes back during the party, such as a portable one that wakes up, gets the party volume and joins by itself. A speaker you take out of the group yourself stays out.
 - **TV sound:** when one of the speakers starts to play the sound of the TV, the party ends and the music stops in the other rooms.
+- **End with the house (optional):** the party ends when an entity you choose changes to one of the states you choose, such as a house mode that becomes Away. The leading speaker is not paused by this, so pause the music in your own automation if you want silence.
 - **Welcome station (optional):** a speaker that comes back while there is no party, such as a portable one you turn on in the bathroom, starts a Sonos favorite at its own volume. You can add conditions, such as somebody being home. It does not start after a dropout shorter than a minute, or when the speaker returns about 10 minutes after it disappeared: a sleeping Sonos Roam shows up for 3 minutes then, without anybody turning it on.
 
 Setup:
@@ -93,7 +94,8 @@ Setup:
 1. Create an `input_text` helper with a maximum length of 255. It keeps the old volumes and is empty when there is no party.
 2. Create one automation from the **Jukebox** blueprint, with the same speakers and volume as in the card, and the helper as **Volume memory**.
 3. Set the same helper as `memory` in the Party Mode card.
-4. Optionally choose the speakers that start by themselves, with the station, its volume and conditions.
+4. Optionally choose the entity and the states that end the party.
+5. Optionally choose the speakers that start by themselves, with the station, its volume and conditions.
 
 ## Tap Dial (`automation/tap_dial/tap_dial.yaml`)
 

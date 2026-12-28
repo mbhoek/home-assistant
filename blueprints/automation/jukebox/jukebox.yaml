@@ -6,7 +6,8 @@ blueprint:
     the Sonos app. A speaker that comes back during the party, such as a
     portable one that wakes up, joins it by itself. When a speaker starts to
     play the sound of the TV, the party ends and the music stops in every room.
-    Optionally, a speaker that comes back while there is no party starts a
+    Optionally, the party also ends when the house changes to a state you choose,
+    such as Away. And optionally, a speaker that comes back while there is no party starts a
     station of its own.
 
 
@@ -45,6 +46,20 @@ blueprint:
           max: 100
           step: 5
           unit_of_measurement: "%"
+    end_entity:
+      name: Entity that ends the party (optional)
+      description: Such as the dropdown helper for the mode of the house.
+      default: []
+      selector:
+        entity:
+          multiple: false
+    end_states:
+      name: States that end the party
+      description: The party ends when the entity above changes to one of these, such as Away.
+      default: []
+      selector:
+        text:
+          multiple: true
     welcome_speakers:
       name: Speakers that start by themselves (optional)
       description: >
@@ -86,6 +101,7 @@ variables:
   speakers: !input speakers
   memory: !input memory
   volume: !input volume
+  end_states: !input end_states
   welcome_speakers: !input welcome_speakers
   welcome_source: !input welcome_source
   welcome_volume: !input welcome_volume
@@ -104,11 +120,20 @@ triggers:
     entity_id: !input speakers
     attribute: source
     to: TV
+  - trigger: state
+    id: end
+    entity_id: !input end_entity
 
 conditions:
   - >-
     {{ '=' in states(memory)
        or (trigger.id == 'back' and welcome_source != '' and trigger.entity_id in welcome_speakers) }}
+  # Only a real change to one of the chosen states ends the party
+  - >-
+    {{ trigger.id != 'end'
+       or (trigger.from_state is not none and trigger.to_state is not none
+           and trigger.from_state.state not in ['unavailable', 'unknown', trigger.to_state.state]
+           and trigger.to_state.state in end_states) }}
 
 actions:
   # Speakers report a new group one after the other
@@ -126,6 +151,17 @@ actions:
         {% endfor %}
         {{ ns.group if ns.group | count > 1 else [] }}
   - choose:
+      # The change of the group then puts the volumes back, see below. Pausing the
+      # music is up to you: the leading speaker plays on.
+      - conditions:
+          - condition: trigger
+            id: end
+          - "{{ party | count > 1 }}"
+        sequence:
+          - action: media_player.unjoin
+            continue_on_error: true
+            target:
+              entity_id: "{{ party[1:] | select('has_value') | list }}"
       - conditions:
           - condition: trigger
             id: tv
