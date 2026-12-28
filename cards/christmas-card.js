@@ -11,7 +11,8 @@
  *
  * The party starts a Sonos favorite in the Party Mode of the Jukebox card,
  * which has to be on the same view. While it plays, the speaker dances and the
- * icon in the corner changes from play to moving bars.
+ * icon in the corner changes from play to moving bars. Another tap stops the
+ * music and ends the party.
  *
  * type: custom:christmas-card
  * scene: party
@@ -200,6 +201,7 @@ class ChristmasCard extends HTMLElement {
       status = on ? (rooms > 1 ? `Playing in ${rooms} rooms` : "Playing") : this._starting ? "Starting…" : "";
     }
     const { night_entity: night, night_state: asleep = "Sleep" } = this._config;
+    this._on = on;
     this._card.classList.toggle("on", on);
     this._card.classList.toggle("night", !!night && this._hass.states[night]?.state === asleep);
     this._status.textContent = off ? "Unavailable" : status;
@@ -211,6 +213,10 @@ class ChristmasCard extends HTMLElement {
 
   /** The Party Mode card listens for this event. */
   _party() {
+    if (this._on) {
+      this._fire("ll-custom", { jukebox: "party", stop: true });
+      return;
+    }
     this._starting = true;
     clearTimeout(this._timer);
     this._timer = setTimeout(() => {

@@ -135,7 +135,9 @@ tap_action:
   source: My favorite station
 ```
 
-Choosing music starts it on the leading speaker, sets the volume everywhere and then lets the other speakers join. Speakers that are unavailable are left out; choose again to add one that comes back, or let the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml) do that. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are unless you use that blueprint.
+With `stop: true` instead of `source`, it stops the music and ends the party.
+
+Choosing music starts it on the leading speaker. Once it really plays, the other speakers get the party volume and join, a few seconds later: a speaker that joins while the music is still loading can stay silent for the whole first song. Speakers that are unavailable are left out; choose again to add one that comes back, or let the [Jukebox blueprint](../blueprints/README.md#jukebox-automationjukeboxjukeboxyaml) do that. During the party the row shows which rooms play along, and the cross ends it: the leading speaker plays on, the others stop, and the volumes stay as they are unless you use that blueprint.
 
 ## Energy today card (`energy-today-card.js`)
 
@@ -180,7 +182,7 @@ source: My favorite station
 ```
 
 - **Tree:** a tap switches the light; the bulbs twinkle while it is on. The button in the corner opens its brightness and effects.
-- **Party:** a tap starts the Sonos favorite in `source` in the [Party Mode](#party-mode) of the Jukebox card, which has to be on the same view. `entity` is the leading speaker. While that speaker plays the station, the speaker in the picture dances and the icon in the corner changes from play to moving bars.
+- **Party:** a tap starts the Sonos favorite in `source` in the [Party Mode](#party-mode) of the Jukebox card, which has to be on the same view. `entity` is the leading speaker. While that speaker plays the station, the speaker in the picture dances and the icon in the corner changes from play to moving bars, and another tap stops the music in every room and ends the party.
 
 Both scenes can go to sleep with the house (optional). While `night_entity` has the state `night_state` (default `Sleep`), the snow stops falling, the moon and stars come out, the tree goes dark and the speaker snores. The buttons keep working, and a tree or party that is on stays lit.
 

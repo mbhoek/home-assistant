@@ -36,6 +36,9 @@ const ENDLESS = /^(x-rincon-mp3radio|x-sonosapi-stream|hls-radio|x-sonos-htastre
 const FRISKY = /stream\.(\w+)\.friskyradio\.com/;
 const FRISKY_CHANNELS = { frisky: "Frisky", chill: "Chill", deep: "Deep", classics: "Classics" };
 const SWITCH_MS = 15000;
+// The other speakers join a party when the music has played this long, or after the longest wait
+const JOIN_MS = 1000;
+const JOIN_MAX_MS = 8000;
 // How long the play button shows that the music did not start
 const FAILED_MS = 10000;
 // How long the full card stays after the player became idle
@@ -830,10 +833,12 @@ class JukeboxPartyCard extends JukeboxCard {
   // Home Assistant keeps the hidden row on the page, so it can still open its panel
   connectedWhileHidden = true;
   // A heading or button opens the panel with the action fire-dom-event and "jukebox: party",
-  // or starts the party right away with "source: <name of a Sonos favorite>" as well
+  // or starts the party right away with "source: <name of a Sonos favorite>" as well.
+  // With "stop: true" it stops the music and ends the party.
   _onAction = ({ detail }) => {
     if (detail?.jukebox !== "party") return;
-    if (!detail.source) this._moreInfo();
+    if (detail.stop) this._stop();
+    else if (!detail.source) this._moreInfo();
     else if (this._state && !this._waiting) this._pick(undefined, detail.source);
   };
 
@@ -963,6 +968,21 @@ class JukeboxPartyCard extends JukeboxCard {
     this._call("unjoin", {}, this._guests.map((state) => state.entity_id).filter((id) => id !== lead));
   }
 
+  /** Stops the music everywhere and ends the party, also while the other speakers still have to join. */
+  async _stop() {
+    if (!this._state) return;
+    this._turn = undefined;
+    this._waiting = undefined;
+    this._render();
+    const lead = this._state.entity_id;
+    const others = this._guests.map((state) => state.entity_id).filter((id) => id !== lead);
+    try {
+      await this._call("media_pause", {}, lead);
+    } finally {
+      if (others.length) await this._call("unjoin", {}, others);
+    }
+  }
+
   /** Keeps the volumes from before the party in a helper; an automation puts them back. */
   async _remember() {
     const { memory } = this._config;
@@ -981,10 +1001,20 @@ class JukeboxPartyCard extends JukeboxCard {
     }
   }
 
+  /** Speakers that join while the music is still loading can stay silent for the whole first song. */
+  async _plays(id) {
+    const end = Date.now() + JOIN_MAX_MS;
+    let since;
+    while (Date.now() < end) {
+      if (this._hass.states[id]?.state !== "playing") since = undefined;
+      else if (Date.now() - (since ??= Date.now()) >= JOIN_MS) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
   _pick(channel, source) {
     const lead = this._state;
-    const ids = this._speakers.map((state) => state.entity_id);
-    const others = ids.filter((id) => id !== lead.entity_id);
+    const others = this._speakers.map((state) => state.entity_id).filter((id) => id !== lead.entity_id);
     const plays = PLAYING.includes(lead.state) && (channel
       ? FRISKY.exec(lead.attributes.media_content_id)?.[1] === channel
       : lead.attributes.media_channel === source);
@@ -994,7 +1024,11 @@ class JukeboxPartyCard extends JukeboxCard {
         // Music first, so the others never join the sound of the TV
         if (!plays) await this._start(channel, source);
         await this._remember();
-        await this._call("volume_set", { volume_level: this._config.volume / 100 }, ids);
+        const volume = { volume_level: this._config.volume / 100 };
+        await this._call("volume_set", volume, lead.entity_id);
+        if (others.length && !plays) await this._plays(lead.entity_id);
+        if (turn !== this._turn) return;
+        if (others.length) await this._call("volume_set", volume, others);
         if (others.length) await this._call("join", { group_members: others }, lead.entity_id);
       } catch {
         // Home Assistant shows what went wrong
