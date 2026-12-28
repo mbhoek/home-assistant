@@ -10,11 +10,9 @@ Stuff for my Home Assistant.
 
 ## Home Assistant MCP
 
-The Home Assistant MCP server is provided by your Copilot environment; this
-repository does not contain an MCP server configuration. Start Copilot CLI
-from this repository and run `/mcp` to check the server connection. Configure
-or update the server and its credentials in your Copilot client's private MCP
-settings, not in tracked repository files.
+The AI assistant reaches Home Assistant through its MCP server. This repository
+does not contain that configuration. Add the server and its credentials to the
+private settings of your own assistant, not to tracked repository files.
 
 ## Spook plugin for Claude Code
 

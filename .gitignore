@@ -1,4 +1,6 @@
-# Local-only files. This repository is public: keep personal data out of it.
-# Real entity IDs, device IDs, names and the owner's routines live here.
-/reference/
-/IDEAS.md
+# Private notes: names, real entity IDs and routines. This repository is public.
+# Everything private goes in this one folder.
+/private/
+
+# Settings of this computer only.
+/.claude/settings.local.json
