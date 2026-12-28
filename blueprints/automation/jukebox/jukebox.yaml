@@ -6,6 +6,8 @@ blueprint:
     the Sonos app. A speaker that comes back during the party, such as a
     portable one that wakes up, joins it by itself. When a speaker starts to
     play the sound of the TV, the party ends and the music stops in every room.
+    Optionally, a speaker that comes back while there is no party starts a
+    station of its own.
 
 
     The card starts the party and keeps the old volumes in a text helper. That
@@ -43,6 +45,39 @@ blueprint:
           max: 100
           step: 5
           unit_of_measurement: "%"
+    welcome_speakers:
+      name: Speakers that start by themselves (optional)
+      description: >
+        Speakers that start a station when they come back while there is no
+        party, such as a portable speaker in the bathroom.
+      default: []
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+              integration: sonos
+          multiple: true
+    welcome_source:
+      name: Station to start
+      description: The name of a Sonos favorite, exactly as in the source list of the speaker.
+      default: ""
+      selector:
+        text:
+    welcome_volume:
+      name: Volume of the station
+      default: 25
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+    welcome_conditions:
+      name: Conditions for the station (optional)
+      description: Only start the station when these are met, such as somebody being home.
+      default: []
+      selector:
+        condition:
 
 mode: queued
 max: 10
@@ -51,6 +86,9 @@ variables:
   speakers: !input speakers
   memory: !input memory
   volume: !input volume
+  welcome_speakers: !input welcome_speakers
+  welcome_source: !input welcome_source
+  welcome_volume: !input welcome_volume
 
 triggers:
   - trigger: state
@@ -68,7 +106,9 @@ triggers:
     to: TV
 
 conditions:
-  - "{{ '=' in states(memory) }}"
+  - >-
+    {{ '=' in states(memory)
+       or (trigger.id == 'back' and welcome_source != '' and trigger.entity_id in welcome_speakers) }}
 
 actions:
   # Speakers report a new group one after the other
@@ -113,7 +153,9 @@ actions:
       - conditions:
           - condition: trigger
             id: back
-          - "{{ party | count > 0 and speaker not in party and state_attr(speaker, 'volume_level') is not none }}"
+          - >-
+            {{ volumes | count > 0 and party | count > 0 and speaker not in party
+               and state_attr(speaker, 'volume_level') is not none }}
         sequence:
           - if: "{{ volumes | select('search', '^' ~ speaker ~ '=') | list | count == 0 }}"
             then:
@@ -133,6 +175,32 @@ actions:
             data:
               group_members:
                 - "{{ speaker }}"
+      - conditions:
+          - condition: trigger
+            id: back
+          # Not when it already plays or is in a group. A short dropout or a restart
+          # does not count, and neither does the false return of a portable speaker:
+          # exactly 10 minutes after it goes to sleep, it is back for 3 minutes.
+          - >-
+            {% set away = (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() / 60 %}
+            {{ (volumes | count == 0 or party | count == 0)
+               and welcome_source != '' and speaker in welcome_speakers
+               and has_value(speaker) and not is_state(speaker, 'playing')
+               and (state_attr(speaker, 'group_members') or []) | count < 2
+               and away >= 1 and not 9.5 < away < 10.5 }}
+          - condition: and
+            conditions: !input welcome_conditions
+        sequence:
+          - action: media_player.volume_set
+            target:
+              entity_id: "{{ speaker }}"
+            data:
+              volume_level: "{{ welcome_volume / 100 }}"
+          - action: media_player.select_source
+            target:
+              entity_id: "{{ speaker }}"
+            data:
+              source: "{{ welcome_source }}"
       - conditions:
           - condition: trigger
             id: group
