@@ -192,3 +192,19 @@ night_state: Sleep
 ```
 
 `name` replaces the title (optional). The animations stop when your device asks for reduced motion.
+
+## Date badge (`date-badge.js`)
+
+The day, date and time as two small lines of plain text, such as **Tu** 29 above 09:44, in a row of dashboard badges. Meant for a phone, where a line of its own above the badges takes too much height. On a wide screen, a standard Markdown card in the view's header does the same job.
+
+It follows the language and time format of the Home Assistant user and the clock of the device, and needs no entity.
+
+Install it the same way as the other cards, with `date-badge.js` as the file name. Then add it to the badges of a view, here only on narrow or low screens:
+
+```yaml
+badges:
+  - type: custom:date-badge
+    visibility:
+      - condition: screen
+        media_query: "(max-width: 767px), (max-height: 499px)"
+```
