@@ -197,7 +197,7 @@ night_state: Sleep
 
 The day, date and time as two small lines of plain text, such as **Tu** 29 above 09:44, in a row of dashboard badges. Meant for a phone, where a line of its own above the badges takes too much height. On a wide screen, a standard Markdown card in the view's header does the same job.
 
-It follows the language and time format of the Home Assistant user, and needs no entity. The time is always in Home Assistant's own time zone, also when the phone is in another one.
+It follows the language and time format of the Home Assistant user, and needs no entity. Home Assistant sends the time every minute, so it is always the clock of the server, never that of the phone.
 
 Install it the same way as the other cards, with `date-badge.js` as the file name. Then add it to the badges of a view, here only on narrow or low screens:
 
