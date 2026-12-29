@@ -1,7 +1,8 @@
 /*
  * Date badge: the day, date and time as two small lines of plain text in a row
  * of dashboard badges, for a narrow screen where a line of its own takes too
- * much height. It uses the clock of the device and needs no entity.
+ * much height. It shows the time in Home Assistant's time zone, also when the
+ * device is in another one, and needs no entity.
  *
  * type: custom:date-badge
  */
@@ -16,7 +17,7 @@ class DateBadge extends HTMLElement {
   setConfig() {}
 
   set hass(hass) {
-    const changed = this._hass?.locale !== hass.locale;
+    const changed = this._hass?.locale !== hass.locale || this._hass?.config !== hass.config;
     this._hass = hass;
     if (changed && this.isConnected) this._show();
   }
@@ -46,10 +47,11 @@ class DateBadge extends HTMLElement {
     }
     const now = new Date();
     const { language, time_format: format } = this._hass?.locale ?? {};
-    const hour12 = { 12: true, 24: false }[format];
-    this._day.textContent = now.toLocaleDateString(language, { weekday: "long" }).slice(0, 2);
-    this._date.textContent = now.getDate();
-    this._time.textContent = now.toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit", hour12 });
+    const timeZone = this._hass?.config?.time_zone;
+    const hourCycle = { 12: "h12", 24: "h23" }[format];
+    this._day.textContent = now.toLocaleDateString(language, { weekday: "long", timeZone }).slice(0, 2);
+    this._date.textContent = now.toLocaleDateString("en", { day: "numeric", timeZone });
+    this._time.textContent = now.toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit", hourCycle, timeZone });
     this._timer = setTimeout(() => this._show(), 60000 - (now.getTime() % 60000) + 50);
   }
 }
