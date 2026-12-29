@@ -215,6 +215,8 @@ trigger_variables:
   t_direct: !input direct_lights
   t_indirect: !input indirect_lights
   t_task: !input task_lights
+  t_motion: !input motion_sensor
+  t_no_motion: !input no_motion_minutes
 
 trigger:
   - platform: state
@@ -243,6 +245,21 @@ trigger:
     to: "off"
     for:
       minutes: !input no_motion_minutes
+  # The wait of motion_off is lost when Home Assistant restarts or the automation
+  # reloads. A restart also resets last_changed, so this waits the full time again.
+  # The action only uses it when motion_off cannot be waiting, see below.
+  - platform: template
+    id: motion_off_after_restart
+    value_template: >
+      {% set ns = namespace(on=false, last=none) %}
+      {% for e in ([t_motion] if t_motion is string else t_motion) %}
+        {% if is_state(e, 'on') %}{% set ns.on = true %}{% endif %}
+        {% if is_state(e, 'off') and (ns.last is none or states[e].last_changed > ns.last) %}
+          {% set ns.last = states[e].last_changed %}
+        {% endif %}
+      {% endfor %}
+      {{ not ns.on and ns.last is not none
+         and now() - ns.last >= timedelta(minutes=t_no_motion | float(5)) }}
   - platform: template
     id: room_off
     value_template: >
@@ -359,6 +376,15 @@ action:
            or states(lux_entity) | float < lux_threshold | float }}
       override_on: "{{ override_entity != '' and is_state(override_entity, 'on') }}"
       no_motion: "{{ motion_entities | select('is_state', 'on') | list | count == 0 }}"
+      # No motion sensor changed since this automation started, so motion_off is
+      # not waiting and never will be for this quiet period.
+      motion_wait_lost: >
+        {% set started = states[this.entity_id].last_changed if states[this.entity_id] else none %}
+        {% set ns = namespace(lost=started is not none) %}
+        {% for e in motion_entities if ns.lost and states[e] and states[e].last_changed > started %}
+          {% set ns.lost = false %}
+        {% endfor %}
+        {{ ns.lost }}
   - choose:
       # ---------------- Main buttons ----------------
       - alias: Short press - next light mode (or off after the last)
@@ -413,7 +439,7 @@ action:
 
       - alias: No motion - room off unless overridden
         conditions:
-          - "{{ trigger.id == 'motion_off' }}"
+          - "{{ trigger.id == 'motion_off' or (trigger.id == 'motion_off_after_restart' and motion_wait_lost) }}"
           - "{{ room_on and not override_on and no_motion }}"
         sequence:
           - action: light.turn_off

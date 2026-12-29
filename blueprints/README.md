@@ -58,7 +58,7 @@ Keep lights with a separate purpose outside the layer groups and control them se
 - **The current mode is read from which layers are on.** A press after motion switched Indirect on therefore continues with mode 2. After switching lights on, the automation waits up to 3 s for them to report `on`, so quick repeated presses (they queue) see the right state. If your lights report their state slowly, a very fast second press may repeat a mode.
 - **A layer counts as on when any of its lights is on.** A task light shared with another layer would confuse the mode detection.
 - **Light groups.** `light.turn_on` on a group switches all its members. Make sure no bulb appears in more than one layer.
-- **Restart.** The motion-off delay does not survive a Home Assistant restart; if motion stopped just before it, the room stays on until the next motion cycle.
+- **Restart.** When Home Assistant restarts, or the automation reloads, while the motion-off delay is running, the delay starts again and the room still goes off, up to a minute later than usual. The manual override still keeps the room on. This also switches off lights that were turned on without motion or a button, for example from the app, if they are on during the restart.
 - **Without an override helper,** motion will also switch off lights that you turned on with a button.
 
 ### Upgrading from the previous version
