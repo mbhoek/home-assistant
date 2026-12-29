@@ -205,12 +205,23 @@ actions:
               entity_id: "{{ speaker }}"
             data:
               volume_level: "{{ volume / 100 }}"
-          - action: media_player.join
-            target:
-              entity_id: "{{ party[0] }}"
-            data:
-              group_members:
-                - "{{ speaker }}"
+          # A speaker that just woke up can refuse to join at first, so try again.
+          # Stop when the group has ended in the meantime.
+          - repeat:
+              sequence:
+                - action: media_player.join
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ party[0] }}"
+                  data:
+                    group_members:
+                      - "{{ speaker }}"
+                - wait_template: "{{ speaker in (state_attr(party[0], 'group_members') or []) }}"
+                  timeout: 5
+              until:
+                - >-
+                  {% set group = state_attr(party[0], 'group_members') or [] %}
+                  {{ speaker in group or group | count < 2 or not has_value(speaker) or repeat.index >= 6 }}
       - conditions:
           - condition: trigger
             id: back
