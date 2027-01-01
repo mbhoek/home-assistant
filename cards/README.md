@@ -195,7 +195,7 @@ night_state: Sleep
 
 ## Date badge (`date-badge.js`)
 
-The day, date and time as plain text in a row of dashboard badges: two small lines, such as **Tu** 29 above 09:44, or one full line on a wide screen, such as **Tuesday** 29 December · 09:44. It is one badge that changes its text, so it keeps its place in the row.
+The day, date and time as plain text in a row of dashboard badges: two small lines, such as **Tu** 29 above 09:44, or one full line, such as **Tuesday** 29 December · 09:44. It is one badge that changes its text, so it keeps its place in the row.
 
 It follows the language, date and time format of the Home Assistant user, and needs no entity. Home Assistant sends the time every minute, so it is always the clock of the server, never that of the phone.
 
@@ -204,11 +204,8 @@ Install it the same way as the other cards, with `date-badge.js` as the file nam
 ```yaml
 badges:
   - type: custom:date-badge
-    wide: "(min-width: 1002px)"
 ```
 
-| Option | Value |
-|---|---|
-| `wide` | The [media query](https://developer.mozilla.org/docs/Web/CSS/CSS_media_queries/Using_media_queries) for the full line (optional). Without it, the badge always shows the two small lines |
+There are no options. The small lines show while the view has one column and the window is narrow enough for Home Assistant to hide its sidebar, such as on a phone. The badge reads the number of columns from Home Assistant, so it changes together with the page. This needs a view of the type *Sections* and a browser with CSS style queries; without them, the badge always shows the full line.
 
 The date stays on the left and the badges after it are aligned to the right, at every width. If they do not fit, the row scrolls or wraps, as set in the view's header. Leave that header without a title or card: with one, the row gets only part of the width on a wide screen.
