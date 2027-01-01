@@ -29,6 +29,9 @@ class DateBadge extends HTMLElement {
   }
 
   connectedCallback() {
+    // Stay on the left when a wide view header aligns its badges to the right.
+    // The space has to be on Home Assistant's own element around this one
+    if (this.parentElement?.localName === "hui-badge") this.parentElement.style.marginInlineEnd = "auto";
     this._subscribe();
   }
 

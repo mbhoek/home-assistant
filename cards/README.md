@@ -199,6 +199,8 @@ The day, date and time as two small lines of plain text, such as **Tu** 29 above
 
 It follows the language and time format of the Home Assistant user, and needs no entity. Home Assistant sends the time every minute, so it is always the clock of the server, never that of the phone.
 
+Put it first in the row. When the view's header aligns the badges to the right, the date stays on the left, in the same place as a Markdown card in the header.
+
 Install it the same way as the other cards, with `date-badge.js` as the file name. Then add it to the badges of a view, here only on narrow or low screens:
 
 ```yaml
