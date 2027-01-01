@@ -1,10 +1,11 @@
 /*
- * Date badge: the day, date and time as two small lines of plain text in a row
- * of dashboard badges, for a narrow screen where a line of its own takes too
- * much height. Home Assistant sends the time every minute, so it is the clock of
- * the server and never that of the device. Needs no entity.
+ * Date badge: the day, date and time as plain text in a row of dashboard badges.
+ * Two small lines, or one full line while the `wide` media query matches.
+ * Home Assistant sends the time every minute, so it is the clock of the server
+ * and never that of the device. Needs no entity.
  *
  * type: custom:date-badge
+ * wide: "(min-width: 1002px)"   # optional
  */
 
 // The server's local time, without a time zone
@@ -16,10 +17,19 @@ const DATE_BADGE_STYLE = `
   /* Both lines fill the same width, so the text forms a block */
   p { margin: 0; display: flex; justify-content: space-between; white-space: pre; }
   #day { font-weight: 700; margin-right: 3px; }
+  #full { display: block; font-size: 14px; line-height: 20px; padding-right: 8px; }
+  [hidden] { display: none !important; }
 `;
 
 class DateBadge extends HTMLElement {
-  setConfig() {}
+  setConfig(config) {
+    this._query?.removeEventListener("change", this._onWidth);
+    this._query = config.wide ? window.matchMedia(config.wide) : undefined;
+    if (this.isConnected) this._query?.addEventListener("change", this._onWidth);
+    this._show();
+  }
+
+  _onWidth = () => this._show();
 
   set hass(hass) {
     const changed = this._hass?.locale !== hass.locale;
@@ -29,15 +39,28 @@ class DateBadge extends HTMLElement {
   }
 
   connectedCallback() {
-    // Stay on the left when a wide view header aligns its badges to the right.
-    // The space has to be on Home Assistant's own element around this one
-    if (this.parentElement?.localName === "hui-badge") this.parentElement.style.marginInlineEnd = "auto";
+    this._query?.addEventListener("change", this._onWidth);
+    this._pushOthersRight();
     this._subscribe();
+    this._show();
   }
 
   disconnectedCallback() {
+    this._query?.removeEventListener("change", this._onWidth);
     this._subscription?.then((unsubscribe) => unsubscribe?.()).catch(() => {});
     this._subscription = undefined;
+  }
+
+  // The date on the left and the other badges on the right, at every width. Home
+  // Assistant has no setting for this, so it is done on its elements around this one
+  _pushOthersRight() {
+    const badge = this.parentElement;
+    if (badge?.localName !== "hui-badge") return;
+    badge.style.marginInlineEnd = "auto";
+    const row = badge.getRootNode().host;
+    if (row?.localName !== "hui-view-badges") return;
+    row.style.minWidth = "100%";
+    if (row.parentElement) row.parentElement.style.width = "100%";
   }
 
   _subscribe() {
@@ -57,23 +80,36 @@ class DateBadge extends HTMLElement {
   _show() {
     // Read as UTC and shown as UTC, so the time zone of the device plays no part
     const now = new Date(`${this._now}Z`);
-    if (Number.isNaN(now.getTime())) return;
+    if (!this._hass || Number.isNaN(now.getTime())) return;
     if (!this._day) {
       const root = this.attachShadow({ mode: "open" });
-      root.innerHTML = `<style>${DATE_BADGE_STYLE}</style><div><p><span id="day"></span><span id="date"></span></p><p id="time"></p></div>`;
+      root.innerHTML = `<style>${DATE_BADGE_STYLE}</style><div><p><span id="day"></span><span id="date"></span></p><p id="time"></p><p id="full" hidden><b></b><span></span></p></div>`;
       this._day = root.getElementById("day");
       this._date = root.getElementById("date");
       this._time = root.getElementById("time");
+      this._full = root.getElementById("full");
     }
-    const { language, time_format: format } = this._hass.locale;
+    const { language, time_format: format, date_format: order } = this._hass.locale;
     const hourCycle = { 12: "h12", 24: "h23" }[format];
     const timeZone = "UTC";
-    this._day.textContent = now.toLocaleDateString(language, { weekday: "long", timeZone }).slice(0, 2);
+    const weekday = now.toLocaleDateString(language, { weekday: "long", timeZone });
+    this._day.textContent = weekday.slice(0, 2);
     this._date.textContent = now.getUTCDate();
     const time = now.toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit", hourCycle, timeZone });
     this._time.replaceChildren(
       ...[...time].map((character) => Object.assign(document.createElement("span"), { textContent: character })),
     );
+    const month = now.toLocaleDateString(language, { month: "long", timeZone });
+    const dayFirst = `${now.getUTCDate()} ${month}`;
+    const date =
+      { DMY: dayFirst, YMD: dayFirst, MDY: `${month} ${now.getUTCDate()}` }[order] ??
+      now.toLocaleDateString(language, { day: "numeric", month: "long", timeZone });
+    this._full.firstChild.textContent = weekday;
+    this._full.lastChild.textContent = ` ${date} · ${time}`;
+    const wide = Boolean(this._query?.matches);
+    this._full.hidden = !wide;
+    this._day.parentElement.hidden = wide;
+    this._time.hidden = wide;
   }
 }
 

@@ -195,18 +195,20 @@ night_state: Sleep
 
 ## Date badge (`date-badge.js`)
 
-The day, date and time as two small lines of plain text, such as **Tu** 29 above 09:44, in a row of dashboard badges. Meant for a phone, where a line of its own above the badges takes too much height. On a wide screen, a standard Markdown card in the view's header does the same job.
+The day, date and time as plain text in a row of dashboard badges: two small lines, such as **Tu** 29 above 09:44, or one full line on a wide screen, such as **Tuesday** 29 December · 09:44. It is one badge that changes its text, so it keeps its place in the row.
 
-It follows the language and time format of the Home Assistant user, and needs no entity. Home Assistant sends the time every minute, so it is always the clock of the server, never that of the phone.
+It follows the language, date and time format of the Home Assistant user, and needs no entity. Home Assistant sends the time every minute, so it is always the clock of the server, never that of the phone.
 
-Put it first in the row. When the view's header aligns the badges to the right, the date stays on the left, in the same place as a Markdown card in the header.
-
-Install it the same way as the other cards, with `date-badge.js` as the file name. Then add it to the badges of a view, here only on narrow or low screens:
+Install it the same way as the other cards, with `date-badge.js` as the file name. Then add it as the first of the badges of a view:
 
 ```yaml
 badges:
   - type: custom:date-badge
-    visibility:
-      - condition: screen
-        media_query: "(max-width: 767px), (max-height: 499px)"
+    wide: "(min-width: 1002px)"
 ```
+
+| Option | Value |
+|---|---|
+| `wide` | The [media query](https://developer.mozilla.org/docs/Web/CSS/CSS_media_queries/Using_media_queries) for the full line (optional). Without it, the badge always shows the two small lines |
+
+The date stays on the left and the badges after it are aligned to the right, at every width. If they do not fit, the row scrolls or wraps, as set in the view's header. Leave that header without a title or card: with one, the row gets only part of the width on a wide screen.
